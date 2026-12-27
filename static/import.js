@@ -6,10 +6,10 @@ const files = (n) => (n === 1 ? "1 Datei" : `${n} Dateien`);
 // Der Knopf nennt die Anzahl, solange keine Datei ungeprüft ist.
 function renderUpload(running) {
   if (!$("upload")) return;
-  const { ready, undated, changed, open } = $("handover").dataset;
-  const total = Number(ready) +
-    ($("include-undated")?.checked ? Number(undated) : 0) +
-    ($("include-changed")?.checked ? Number(changed) : 0);
+  const { ready, undated, changed, changedUndated, open } = $("handover").dataset;
+  const withUndated = $("include-undated")?.checked;
+  let total = Number(ready) + (withUndated ? Number(undated) : 0);
+  if ($("include-changed")?.checked) total += Number(changed) - (withUndated ? 0 : Number(changedUndated));
   let label = "Prüfen und übergeben";
   if (!Number(open)) label = total ? `${files(total)} übergeben` : "Nichts zu übergeben";
   $("upload").textContent = label;

@@ -52,13 +52,13 @@
         <p class="hint">„Ohne Datum“ und „ohne Ort“ öffnen den Editor mit den betroffenen Fotos vorausgewählt. Videos zählen nicht als Lücke.</p>
       </section>
 
-      <section class="panel" id="handover" data-ready="{{ ready }}" data-undated="{{ undated }}" data-changed="{{ changed }}" data-open="{{ totals.open }}">
+      <section class="panel" id="handover" data-ready="{{ ready }}" data-undated="{{ undated }}" data-changed="{{ changed }}" data-changed-undated="{{ changed_undated }}" data-open="{{ totals.open }}">
         <h2>An Immich übergeben</h2>
-        {% if undated or totals.open %}
+        {% if undated or changed_undated or totals.open %}
           <label class="check"><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben{% if undated %} ({{ undated }}){% endif %}</label>
         {% endif %}
         {% if changed %}
-          <label class="check"><input type="checkbox" id="include-changed" /> Auch nachträglich geänderte übergeben ({{ changed }}). Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
+          <label class="check"><input type="checkbox" id="include-changed" /> Auch nachträglich geänderte übergeben ({{ changed }}{% if changed_undated %}, davon {{ changed_undated }} ohne Datum{% endif %}). Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
         {% endif %}
         <div class="actions"><button type="button" id="upload" class="primary">Prüfen und übergeben</button></div>
         <p class="hint">Vor dem Übertragen wird noch einmal geprüft, inzwischen hinzugekommene Dateien gehen mit. Im Import-Ordner bleibt alles liegen, bis du es selbst löschst.</p>

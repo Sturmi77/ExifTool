@@ -319,6 +319,13 @@ def test_import_page_leads_to_preselected_editor(client, tmp_path, monkeypatch, 
     editor = client.get(next(h for h in links(page) if "gap=date" in h)).text
     assert editor.count(" checked") == 2 and 'data-gap="date"' in editor
     assert client.get("/api/summary").json()["import_open"] == 2
+
+    # Nachträglich geändert und ohne Datum: braucht beide Haken.
+    for rel in job.store.all():
+        job.store.set_state(rel, "changed", "id")
+    page = client.get("/import").text
+    assert 'data-changed="2" data-changed-undated="2"' in page
+    assert 'id="include-undated"' in page and "davon 2 ohne Datum" in page
     job.close()
 
 

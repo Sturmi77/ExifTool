@@ -126,8 +126,9 @@ class ImportStore:
         rows = self.all().values()
         new = [row for row in rows if row["state"] == "new"]
         undated = sum(row["has_date"] == 0 for row in new)
-        return {"ready": len(new) - undated, "undated": undated,
-                "changed": sum(row["state"] == "changed" for row in rows)}
+        changed = [row for row in rows if row["state"] == "changed"]
+        return {"ready": len(new) - undated, "undated": undated, "changed": len(changed),
+                "changed_undated": sum(row["has_date"] == 0 for row in changed)}
 
     def open_count(self) -> int:
         return self._query("SELECT COUNT(*) AS n FROM files WHERE state!='sent'")[0]["n"]

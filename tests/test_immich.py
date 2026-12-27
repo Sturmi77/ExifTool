@@ -108,7 +108,7 @@ def test_check_finds_gaps_and_uploads_nothing(server, job):
     assert (root["total"], root["no_date"], root["name_date"], root["no_gps"]) == (2, 1, 1, 1)
     assert (sub["total"], sub["no_date"], sub["no_gps"]) == (1, 0, 0)
     assert job.store.gap_names("dir1", "date") == {"2016-07-17 17.48.28.jpg"}
-    assert job.store.ready() == {"ready": 2, "undated": 1, "changed": 0}
+    assert job.store.ready() == {"ready": 2, "undated": 1, "changed": 0, "changed_undated": 0}
 
 
 def test_every_counted_gap_can_be_edited():
