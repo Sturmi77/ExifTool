@@ -1,0 +1,48 @@
+// Gemeinsame Helfer für Editor und Verlauf.
+async function api(url, options = {}) {
+  if (options.body) {
+    options = {
+      method: "POST",
+      ...options,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options.body),
+    };
+  }
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error("Server nicht erreichbar.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail) ? "Ungültige Eingabe." : data.detail;
+    throw new Error(data.error || detail || `Fehler ${response.status}`);
+  }
+  return data;
+}
+
+// Große Vorgänge laufen in Portionen, damit kein Proxy-Timeout zuschlägt.
+async function undoBatch(id, onProgress = () => {}) {
+  let after = 0;
+  let restored = 0;
+  const skipped = [];
+  do {
+    const result = await api(`/api/undo/${id}?after=${after}`, { method: "POST" });
+    restored += result.restored;
+    skipped.push(...result.skipped);
+    after = result.next;
+    onProgress(restored + skipped.length);
+  } while (after);
+  let text = `${restored} Datei(en) zurückgesetzt.`;
+  if (skipped.length) {
+    text += ` ${skipped.length} übersprungen, z. B. ${skipped[0].name}: ${skipped[0].reason}.`;
+  }
+  return text;
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}

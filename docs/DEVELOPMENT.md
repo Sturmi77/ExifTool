@@ -68,6 +68,8 @@ src/
 └── core/
     ├── exiftool.py      # Persistenter PyExifTool-Wrapper (stay_open)
     ├── photo_editor.py  # Schreiben mit Protokoll, Drehen, Rückgängig
+    ├── filename_date.py # Datum aus Dateinamen
+    ├── places.py        # Lieblingsorte (JSON)
     ├── change_log.py    # SQLite-Protokoll der alten und neuen Werte
     ├── paths.py         # Pfadprüfung, gesperrte Ordner, doppelte Mounts
     ├── gap_index.py     # SQLite-WAL-Index (files/folders/jobs)

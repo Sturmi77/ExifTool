@@ -150,7 +150,7 @@ def test_editor_read_only_disables_writes(tmp_path, monkeypatch):
         assert "Schreiben deaktiviert" in page.text
         rotate = client.post(
             "/rotate",
-            data={"subdir": "dir1", "file": "a.jpg", "direction": "cw"},
+            json={"subdir": "dir1", "file": "a.jpg", "direction": "cw"},
         )
         assert rotate.status_code == 403
 
@@ -170,9 +170,9 @@ def test_editor_prechecks_writable_selection(tmp_path, monkeypatch):
             params=[("subdir", "dir1"), ("selected", "a.jpg"), ("checked", "a.jpg"), ("checked", "b.jpg")],
         )
         assert page.status_code == 200
-        assert page.text.count("checked") >= 2
-        assert 'value="a.jpg"' in page.text
-        assert 'value="b.jpg"' in page.text
+        assert page.text.count(" checked") == 2
+        assert 'data-name="a.jpg"' in page.text
+        assert 'data-selected="a.jpg"' in page.text
 
 
 def test_gaps_scan_conflict_when_running(tmp_path, monkeypatch):

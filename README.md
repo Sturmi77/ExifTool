@@ -14,10 +14,10 @@
 |---|---|
 | 📁 Ordner-Browser | Start im konfigurierten `PHOTOS_DIR`, Navigation per Breadcrumb & Unterordnerliste |
 | 🖼 Thumbnail-Vorschau | Rechte Seite zeigt Vorschaubild + EXIF-Tabelle für die aktuelle Datei |
-| 🔄 Drehen & Speichern | JPEGs links/rechts drehen, verlustfrei über das EXIF-Orientierungs-Tag |
-| 📅 EXIF-Datum setzen | Datum/Zeit via `datetime-local` Eingabe, automatischer EXIF-String (`YYYY:MM:DD HH:MM:SS`) |
-| 🗺 Karte & Ortssuche | OpenStreetMap-Karte, Marker per Klick verschiebbar, Ortssuche (Nominatim) mit Übernahme in Lat/Lon |
-| 📍 GPS schreiben | GPS-Koordinaten für mehrere ausgewählte Dateien in einem Rutsch setzen |
+| 🔄 Drehen & Zoom | JPEGs verlustfrei über das EXIF-Orientierungs-Tag drehen, Vorschau mit Mausrad zoomen |
+| 📅 Datum | Fest setzen, verschieben oder aus dem Dateinamen übernehmen |
+| 📍 Ort | Karte, Ortssuche (Nominatim), Lieblingsorte oder vom angezeigten Foto übernehmen |
+| ✅ Vorher/Nachher | Alte und neue Werte jeder Datei prüfen, bevor geschrieben wird |
 | 🔍 Lückenfinder | `/gaps` findet Dateien und Ordner ohne EXIF, Datum, GPS oder Kamera – inkl. Read-only-Badge und CSV-Export |
 | ↩ Verlauf | `/history` zeigt alte und neue Werte jeder Änderung und macht sie rückgängig |
 | 🔒 Ordnerschutz | Von Immich verwaltete Ordner sind automatisch gesperrt, weitere per `EXCLUDE_DIRS` |
@@ -78,14 +78,10 @@ Details siehe [docs/USAGE.md](docs/USAGE.md).
 
 1. **Ordner öffnen**: Links im Ordner-Browser einen Ordner auswählen (Startpunkt = `PHOTOS_DIR`).
 2. **Datei wählen**: Klick auf einen Dateinamen lädt rechts die Vorschau (Thumbnail + EXIF).
-3. **EXIF-Datum setzen**: Datum/Zeit mit dem Picker eintragen – der EXIF-String wird automatisch generiert.
-4. **GPS setzen**:
-   - Direkt Lat/Lon eintippen oder
-   - Ort über das Suchfeld finden (Nominatim) oder
-   - Marker in der Karte verschieben.
-5. **Auf Auswahl anwenden**: Checkboxen in der Dateiliste setzen und Änderungen schreiben.
-6. **Drehen**: Rechts in der Vorschau mit „Links drehen“ / „Rechts drehen“ das JPEG verlustfrei rotieren.
-7. **Lückenfinder**: Über die Navigation zu `/gaps`, Scan starten, Filter setzen, Treffer im Editor öffnen.
+3. **Auswählen**: Checkboxen, Umschalt+Klick für Bereiche, Leertaste für die angezeigte Datei.
+4. **Datum und Ort eingeben**: Datum setzen, verschieben oder aus dem Dateinamen; Ort über Karte, Suche oder Lieblingsort.
+5. **Prüfen und schreiben**: Vorher/Nachher-Ansicht bestätigen, bei Bedarf rückgängig machen.
+6. **Lückenfinder**: Über die Navigation zu `/gaps`, Scan starten, Filter setzen, Treffer im Editor öffnen.
 
 ---
 

@@ -1,20 +1,22 @@
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
-from typing import List, Optional
-from urllib.parse import urlencode
+from typing import List, Literal, Optional
 
-from fastapi import FastAPI, Request, Form, Query
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
+from fastapi import Body, FastAPI, Request, Query
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
 from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
 from src.core.gap_index import GapIndex, default_db_path
 from src.core.gap_scanner import GapScanner
 from src.core.paths import PathBlocked, resolve_file, resolve_folder, visible_subdirs
-from src.core.photo_editor import ROTATABLE, PhotoEditor
-from src.core.utils import IMAGE_EXTS
+from src.core.photo_editor import ROTATABLE, Change, PhotoEditor
+from src.core.places import Places
+from src.core.utils import IMAGE_EXTS, parse_exif_date
 from src.core.writable import is_writable_dir
 from src.web.gaps import create_gaps_router
 
@@ -52,6 +54,7 @@ scan_exiftool = ExifToolWrapper()
 gap_scanner = GapScanner(gap_index, scan_exiftool, BASE_PHOTOS_DIR)
 change_log = ChangeLog(default_db_path("changes.sqlite"))
 editor = PhotoEditor(exiftool, change_log)
+places = Places(default_db_path("places.json"))
 
 
 @asynccontextmanager
@@ -79,15 +82,6 @@ def health() -> dict:
     "scan": job.get("status"),
     "scan_running": gap_scanner.is_running(),
   }
-
-
-def _editor_url(subdir: str = "", **params) -> str:
-  query = {"subdir": subdir, **{k: v for k, v in params.items() if v not in (None, "")}}
-  return "/?" + urlencode(query)
-
-
-def _redirect(url: str) -> RedirectResponse:
-  return RedirectResponse(url=url, status_code=303)
 
 
 def _refresh_index(paths: list[Path]) -> None:
@@ -133,11 +127,10 @@ def index(
   request: Request,
   subdir: str = "",
   selected: Optional[str] = None,
-  msg: str = "",
-  batch: Optional[int] = None,
   checked: List[str] = Query(default=[]),
 ):
   base = BASE_PHOTOS_DIR
+  msg = ""
   try:
     folder = resolve_folder(base, subdir)
   except ValueError as exc:
@@ -159,13 +152,6 @@ def index(
   if preview_file is None and files:
     preview_file = files[0]
 
-  preview_meta = None
-  if preview_file is not None:
-    try:
-      preview_meta = exiftool.read_metadata_extended(str(preview_file))
-    except Exception as e:
-      preview_meta = {"error": str(e)}
-
   rel_files = [f.name for f in files]
   folder_writable = is_writable_dir(folder)
   checked_names = []
@@ -174,16 +160,6 @@ def index(
     if selected:
       wanted.add(selected)
     checked_names = [name for name in rel_files if name in wanted]
-
-  current_index = 0
-  prev_file = None
-  next_file = None
-  if rel_files and preview_file and preview_file.name in rel_files:
-    current_index = rel_files.index(preview_file.name)
-    if current_index > 0:
-      prev_file = rel_files[current_index - 1]
-    if current_index < len(rel_files) - 1:
-      next_file = rel_files[current_index + 1]
 
   return templates.TemplateResponse(
     request=request,
@@ -198,15 +174,9 @@ def index(
       "parent_subdir": parent_subdir,
       "files": rel_files,
       "selected": preview_file.name if preview_file else "",
-      "preview_file": preview_file.name if preview_file else "",
-      "preview_meta": preview_meta or {},
-      "prev_file": prev_file,
-      "next_file": next_file,
       "message": msg,
-      "batch": batch,
-      "can_rotate": preview_file is not None and preview_file.suffix.lower() in ROTATABLE,
       "folder_writable": folder_writable,
-      "checked_names": checked_names,
+      "checked_names": set(checked_names),
     },
   )
 
@@ -230,9 +200,29 @@ def browse(subdir: str = ""):
   }
 
 
+@app.get("/api/meta")
+def photo_meta(file: str, subdir: str = ""):
+  """Metadaten eines Fotos fuer die Vorschau."""
+  try:
+    path = resolve_file(resolve_folder(BASE_PHOTOS_DIR, subdir), file)
+  except ValueError as exc:
+    return _path_error(exc)
+  if path is None:
+    return JSONResponse({"error": "Datei nicht gefunden."}, status_code=404)
+  try:
+    meta = exiftool.read_metadata_extended(str(path))
+  except Exception as exc:
+    return JSONResponse({"error": str(exc)}, status_code=500)
+  meta.pop("SourceFile", None)
+  return {"meta": meta, "can_rotate": path.suffix.lower() in ROTATABLE}
+
+
+THUMB_SIZES = (240, 800, 2400)
+
+
 @app.get("/thumb")
-def thumb(subdir: str, file: str):
-  """Return a JPEG thumbnail for the given file."""
+def thumb(request: Request, subdir: str, file: str, size: int = 800):
+  """Verkleinertes JPEG; der Browser fragt nach, ob es noch aktuell ist."""
   base = BASE_PHOTOS_DIR
   try:
     path = resolve_file(resolve_folder(base, subdir), file)
@@ -240,26 +230,36 @@ def thumb(subdir: str, file: str):
     return _path_error(exc)
   if path is None:
     return JSONResponse({"error": "not found"}, status_code=404)
+  if size not in THUMB_SIZES:
+    return JSONResponse({"error": "invalid size"}, status_code=400)
+
+  # ctime, weil mtime beim Schreiben von Metadaten absichtlich gleich bleibt.
+  stat = path.stat()
+  headers = {
+    "ETag": f'"{stat.st_ctime_ns:x}-{stat.st_mtime_ns:x}-{stat.st_size:x}-{size}"',
+    "Cache-Control": "private, no-cache",
+  }
+  if request.headers.get("if-none-match") == headers["ETag"]:
+    return Response(status_code=304, headers=headers)
 
   try:
-    img = Image.open(path)
-    img = ImageOps.exif_transpose(img)
-    img.thumbnail((800, 800))
-
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=85)
-    buf.seek(0)
+    with Image.open(path) as source:
+      source.draft("RGB", (size, size))
+      img = ImageOps.exif_transpose(source)
+      img.thumbnail((size, size))
+      buf = io.BytesIO()
+      img.convert("RGB").save(buf, format="JPEG", quality=85)
   except Exception as exc:
     return JSONResponse({"error": f"thumb error: {exc}"}, status_code=500)
 
-  return StreamingResponse(buf, media_type="image/jpeg")
+  return Response(buf.getvalue(), media_type="image/jpeg", headers=headers)
 
 
 @app.post("/rotate", response_class=JSONResponse)
 def rotate(
-  subdir: str = Form(""),
-  file: str = Form(""),
-  direction: str = Form("cw"),
+  subdir: str = Body(""),
+  file: str = Body(""),
+  direction: Literal["cw", "ccw"] = Body("cw"),
 ):
   base = BASE_PHOTOS_DIR
   try:
@@ -294,77 +294,148 @@ def rotate(
   return {"ok": True, "batch": result.batch_id}
 
 
-def _coordinate(value: str, limit: int, label: str) -> Optional[str]:
-  """Dezimalgrad pruefen; Komma als Dezimaltrenner ist erlaubt."""
-  value = value.strip().replace(",", ".")
-  if not value:
-    return None
-  try:
-    number = float(value)
-  except ValueError:
-    number = float("nan")
-  if not abs(number) <= limit:
-    raise ValueError(f"{label} ist ungültig.")
-  return value
+# Obergrenze je Anfrage: Der Browser schickt grosse Auswahlen in Portionen,
+# damit kein Proxy-Timeout zuschlaegt.
+MAX_FILES = 200
+UNDO_PORTION = 25
 
 
-@app.post("/apply", response_class=HTMLResponse)
-def apply_metadata(
-  subdir: str = Form(""),
-  selected_files: List[str] = Form([]),
-  exif_datetime: str = Form(""),
-  lat: str = Form(""),
-  lon: str = Form(""),
-):
-  base = BASE_PHOTOS_DIR
+class ChangeRequest(BaseModel):
+  subdir: str = ""
+  files: List[str] = Field(min_length=1, max_length=MAX_FILES)
+  date_mode: Literal["none", "set", "shift", "filename"] = "none"
+  date: str = ""
+  shift_seconds: int = Field(default=0, ge=-3_200_000_000, le=3_200_000_000)
+  keep_date: bool = False
+  lat: Optional[float] = Field(default=None, ge=-90, le=90)
+  lon: Optional[float] = Field(default=None, ge=-180, le=180)
+  keep_gps: bool = False
+  batch: Optional[int] = None
+
+  def to_change(self) -> Change:
+    date = None
+    if self.date_mode == "set":
+      date = parse_exif_date(self.date)
+      if date is None:
+        raise ValueError("Bitte ein gültiges Datum eingeben.")
+    if self.date_mode == "shift" and not self.shift_seconds:
+      raise ValueError("Bitte eine Verschiebung eingeben.")
+    if (self.lat is None) != (self.lon is None):
+      raise ValueError("Bitte Breiten- und Längengrad angeben.")
+    gps = None if self.lat is None else (self.lat, self.lon)
+    if self.date_mode == "none" and gps is None:
+      raise ValueError("Keine Änderungen – bitte Datum oder GPS eingeben.")
+    return Change(
+      date_mode=self.date_mode,
+      date=date,
+      shift=timedelta(seconds=self.shift_seconds),
+      keep_date=self.keep_date,
+      gps=gps,
+      keep_gps=self.keep_gps,
+    )
+
+  def resolve_files(self) -> list[Path]:
+    folder = resolve_folder(BASE_PHOTOS_DIR, self.subdir)
+    if not is_writable_dir(folder):
+      raise PathBlocked("Ordner ist nur lesbar – Metadaten können nicht geschrieben werden.")
+    # dict statt Liste: jede Datei nur einmal
+    paths = {name: resolve_file(folder, name) for name in self.files}
+    missing = [name for name, path in paths.items() if path is None]
+    if missing:
+      raise ValueError(f"Datei nicht gefunden: {missing[0]}")
+    return list(paths.values())
+
+
+@app.post("/api/preview")
+def preview_change(body: ChangeRequest):
+  """Alte und neue Werte zeigen, ohne zu schreiben."""
   try:
-    folder = resolve_folder(base, subdir)
+    change, files = body.to_change(), body.resolve_files()
   except ValueError as exc:
-    return _redirect(_editor_url(msg=str(exc)))
-
-  files = [path for name in selected_files if (path := resolve_file(folder, name))]
-  if not files:
-    return _redirect(_editor_url(subdir, msg="Keine Dateien ausgewählt."))
-
-  if not is_writable_dir(folder):
-    return _redirect(_editor_url(
-      subdir,
-      msg="Ordner ist nur lesbar – Metadaten können nicht geschrieben werden.",
-    ))
-
-  date = exif_datetime.strip() or None
+    return _path_error(exc)
   try:
-    lat_val = _coordinate(lat, 90, "Breitengrad")
-    lon_val = _coordinate(lon, 180, "Längengrad")
+    items = editor.plan(files, change)
+  except Exception as exc:
+    logger.exception("Vorschau fehlgeschlagen")
+    return JSONResponse({"error": str(exc)}, status_code=500)
+  return {"items": [
+    {
+      "name": item.path.name,
+      "old_date": item.old_date,
+      "new_date": item.new_date,
+      "old_gps": item.old_gps,
+      "new_gps": item.new_gps,
+      "notes": item.notes,
+      "changed": item.changed,
+    }
+    for item in items
+  ]}
+
+
+@app.post("/api/apply")
+def apply_change(body: ChangeRequest):
+  """Werte schreiben; batch haengt weitere Portionen an dieselbe Aenderung an."""
+  try:
+    change, files = body.to_change(), body.resolve_files()
+    result = editor.apply(BASE_PHOTOS_DIR, files, change, body.batch)
   except ValueError as exc:
-    return _redirect(_editor_url(subdir, msg=str(exc)))
-
-  if not any([date, lat_val, lon_val]):
-    return _redirect(_editor_url(
-      subdir, msg="Keine Änderungen – bitte Datum oder GPS eingeben.",
-    ))
-
-  try:
-    result = editor.apply(base, files, date=date, lat=lat_val, lon=lon_val)
+    return _path_error(exc)
   except Exception as exc:
     logger.exception("Metadaten konnten nicht geschrieben werden")
-    return _redirect(_editor_url(subdir, msg=f"Fehler beim Schreiben der Metadaten: {exc}"))
+    return JSONResponse({"error": str(exc)}, status_code=500)
+  if result.changed:
+    _refresh_index(files)
+  return {
+    "batch": result.batch_id,
+    "changed": result.changed,
+    "total": result.total,
+    "error": result.error,
+  }
 
-  _refresh_index(files)
-  if result.error:
-    msg = f"Fehler: nur {result.changed} von {result.total} Datei(en) geändert. {result.error}"
-  else:
-    msg = f"{result.total} Datei(en) aktualisiert."
-  return _redirect(_editor_url(
-    subdir, msg=msg, batch=result.batch_id if result.changed else None,
-  ))
+
+@app.post("/api/undo/{batch_id}")
+def undo_change(batch_id: int, after: int = 0):
+  try:
+    result = editor.undo(BASE_PHOTOS_DIR, batch_id, after, UNDO_PORTION)
+  except LookupError as exc:
+    return JSONResponse({"error": str(exc)}, status_code=404)
+  if result.restored:
+    _refresh_index(result.restored)
+  return {
+    "restored": len(result.restored),
+    "skipped": [{"name": name, "reason": reason} for name, reason in result.skipped],
+    "next": result.next_entry,
+  }
+
+
+class Place(BaseModel):
+  name: str = Field(min_length=1, max_length=80)
+  lat: float = Field(ge=-90, le=90)
+  lon: float = Field(ge=-180, le=180)
+
+
+@app.get("/api/places")
+def list_places():
+  return places.all()
+
+
+@app.post("/api/places")
+def save_place(place: Place):
+  places.save(place.name.strip() or place.name, place.lat, place.lon)
+  return places.all()
+
+
+@app.delete("/api/places")
+def delete_place(name: str):
+  places.delete(name)
+  return places.all()
 
 
 HISTORY_PAGE_SIZE = 50
 
 
 @app.get("/history", response_class=HTMLResponse)
-def history(request: Request, page: int = 1, batch: Optional[int] = None, msg: str = ""):
+def history(request: Request, page: int = 1, batch: Optional[int] = None):
   page = max(1, page)
   batches, total = change_log.list_batches(
     HISTORY_PAGE_SIZE, (page - 1) * HISTORY_PAGE_SIZE
@@ -377,22 +448,8 @@ def history(request: Request, page: int = 1, batch: Optional[int] = None, msg: s
       "detail": change_log.get_batch(batch) if batch else None,
       "page": page,
       "pages": max(1, -(-total // HISTORY_PAGE_SIZE)),
-      "message": msg,
       "temporary": change_log.db_path.is_relative_to(tempfile.gettempdir()),
     },
   )
 
 
-@app.post("/history/{batch_id}/undo", response_class=HTMLResponse)
-def undo(batch_id: int):
-  try:
-    result = editor.undo(BASE_PHOTOS_DIR, batch_id)
-  except LookupError as exc:
-    return _redirect("/history?" + urlencode({"msg": str(exc)}))
-  if result.restored:
-    _refresh_index(result.restored)
-  msg = f"{len(result.restored)} Datei(en) zurückgesetzt."
-  if result.skipped:
-    name, reason = result.skipped[0]
-    msg += f" {len(result.skipped)} übersprungen, z. B. {name}: {reason}."
-  return _redirect("/history?" + urlencode({"batch": batch_id, "msg": msg}))
