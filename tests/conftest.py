@@ -60,16 +60,21 @@ class FakeExifTool:
             if date:
                 values["ExifIFD:DateTimeOriginal"] = date
             if lat:
-                values["GPS:GPSLatitude"] = abs(float(lat))
+                values["GPS:GPSLatitude"] = float(lat)
             if lon:
-                values["GPS:GPSLongitude"] = abs(float(lon))
+                values["GPS:GPSLongitude"] = float(lon)
             self.write_values(path, values)
 
     def read_metadata_batch(self, paths, tags=None):
-        return [{"SourceFile": p} for p in paths]
+        rows = []
+        for path in paths:
+            row = {"SourceFile": path}
+            row.update((k.split(":")[1], v) for k, v in self.data.get(path, {}).items())
+            rows.append(row)
+        return rows
 
     def read_metadata_extended(self, path):
-        return {"SourceFile": path}
+        return self.read_metadata_batch([path])[0]
 
 
 @pytest.fixture

@@ -3,7 +3,6 @@ import html
 import re
 import threading
 import time
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,6 +10,7 @@ from PIL import Image
 
 from src.core.change_log import ChangeLog
 from src.core.photo_editor import PhotoEditor
+from src.core.places import Places
 from src.web import main
 
 FOLDER = "Rock'n'Roll & Prag #1 50%+"
@@ -29,6 +29,7 @@ def client(tmp_path, monkeypatch, fake_exiftool):
     monkeypatch.setattr(main, "exiftool", fake_exiftool)
     monkeypatch.setattr(main, "change_log", log)
     monkeypatch.setattr(main, "editor", PhotoEditor(fake_exiftool, log))
+    monkeypatch.setattr(main, "places", Places(tmp_path / "places.json"))
     monkeypatch.setattr(main, "_refresh_index", lambda paths: None)
     yield TestClient(main.app, follow_redirects=False)
     log.close()
@@ -38,44 +39,74 @@ def links(page):
     return [html.unescape(h) for h in re.findall(r'(?:href|src)="(/[^"]*)"', page.text)]
 
 
+def body(**extra):
+    return {"subdir": f"dir1/{FOLDER}", "files": [FILE], **extra}
+
+
 def test_every_link_works_with_special_characters(client):
     page = client.get("/", params={"subdir": "dir1"})
-    target = next(h for h in links(page) if "Rock" in h)
-    page = client.get(target)
-    assert f"({2})" in page.text
-    image = next(h for h in links(page) if h.startswith("/thumb") and "a%2Bb" in h)
+    page = client.get(next(h for h in links(page) if "Rock" in h))
+    assert "(2)" in page.text
+    image = html.unescape(re.search(r'data-src="([^"]*a%2Bb[^"]*)"', page.text).group(1))
     assert client.get(image).status_code == 200
     file_link = next(h for h in links(page) if "selected=a%2Bb" in h)
-    assert html.escape(FILE) in client.get(file_link).text
-    assert "onclick=\"navigate" not in page.text
+    assert f'data-selected="{html.escape(FILE)}"' in client.get(file_link).text
+    assert "onclick" not in page.text
 
 
-def test_apply_returns_to_the_same_folder_and_can_be_undone(client, fake_exiftool):
-    response = client.post("/apply", data={
-        "subdir": f"dir1/{FOLDER}", "selected_files": [FILE],
-        "exif_datetime": "2024:08:15 12:30:00", "lat": "48,401", "lon": "16.168",
-    })
-    location = response.headers["location"]
-    query = parse_qs(urlsplit(location).query)
-    assert query["subdir"] == [f"dir1/{FOLDER}"]
-    page = client.get(location)
-    undo = re.search(r'action="(/history/\d+/undo)"', page.text).group(1)
+def test_preview_writes_nothing_then_apply_and_undo(client, fake_exiftool):
+    change = body(date_mode="set", date="2024:08:15 12:30:00", lat=48.401, lon=16.168)
+    (item,) = client.post("/api/preview", json=change).json()["items"]
+    assert item["name"] == FILE and item["changed"]
+    assert (item["old_date"], item["new_date"]) == (None, "2024-08-15T12:30:00")
+    assert item["new_gps"] == [48.401, 16.168]
+    assert fake_exiftool.writes == 0
+
+    result = client.post("/api/apply", json=change).json()
+    assert (result["changed"], result["error"]) == (1, None)
     (stored,) = fake_exiftool.data.values()
     assert stored["GPS:GPSLatitude"] == 48.401
+    assert "Datum gesetzt + GPS gesetzt" in client.get("/history").text
+    detail = client.get("/history", params={"batch": result["batch"]}).text
+    assert "2024:08:15 12:30:00" in detail
 
-    history = client.get(client.post(undo).headers["location"])
-    assert "1 Datei(en) zurückgesetzt" in history.text
-    assert "2024:08:15 12:30:00" in history.text
+    undone = client.post(f"/api/undo/{result['batch']}").json()
+    assert undone == {"restored": 1, "skipped": [], "next": None}
     assert stored == {}
 
 
-@pytest.mark.parametrize("lat", ["abc", "91", "nan"])
-def test_apply_rejects_bad_coordinates(client, fake_exiftool, lat):
-    response = client.post("/apply", data={
-        "subdir": f"dir1/{FOLDER}", "selected_files": [FILE], "lat": lat,
-    })
-    assert "Breitengrad" in client.get(response.headers["location"]).text
+@pytest.mark.parametrize("extra", [
+    {"lat": 91, "lon": 16}, {"lat": 48}, {},
+    {"date_mode": "set", "date": "2024:13:01 00:00:00"},
+    {"date_mode": "set", "date": "2024:08:15 12:30:00\n-o\n/tmp/x"},
+    {"date_mode": "shift"},
+    {"files": ["fehlt.jpg"], "lat": 48, "lon": 16},
+    {"files": [], "lat": 48, "lon": 16},
+])
+def test_apply_rejects_bad_input(client, fake_exiftool, extra):
+    assert client.post("/api/apply", json=body(**extra)).status_code in (400, 422)
     assert fake_exiftool.writes == 0
+
+
+def test_thumb_sizes_and_revalidation(client):
+    params = {"subdir": f"dir1/{FOLDER}", "file": FILE, "size": 240}
+    first = client.get("/thumb", params=params)
+    assert first.status_code == 200
+    again = client.get("/thumb", params=params, headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+    assert client.get("/thumb", params={**params, "size": 9999}).status_code == 400
+
+
+def test_places_survive_and_replace(client, tmp_path):
+    client.post("/api/places", json={"name": "Zuhause", "lat": 1, "lon": 2})
+    client.post("/api/places", json={"name": "Alm", "lat": 3, "lon": 4})
+    client.post("/api/places", json={"name": "Zuhause", "lat": 5, "lon": 6})
+    assert Places(tmp_path / "places.json").all() == [
+        {"name": "Alm", "lat": 3, "lon": 4}, {"name": "Zuhause", "lat": 5, "lon": 6},
+    ]
+    assert client.delete("/api/places", params={"name": "Alm"}).json() == [
+        {"name": "Zuhause", "lat": 5, "lon": 6},
+    ]
 
 
 def test_blocked_and_outside_folders_are_refused(client, fake_exiftool, tmp_path):
@@ -91,25 +122,23 @@ def test_blocked_and_outside_folders_are_refused(client, fake_exiftool, tmp_path
     assert client.get("/browse", params={"subdir": "../photos_geheim"}).status_code == 400
     where = {"subdir": "dir1/library", "file": "x.jpg"}
     assert client.get("/thumb", params=where).status_code == 403
-    assert client.post("/rotate", data=where).status_code == 403
-    client.post("/apply", data={
-        "subdir": "dir1/library", "selected_files": ["x.jpg"], "lat": "48",
-    })
+    assert client.post("/rotate", json=where).status_code == 403
+    change = {"subdir": "dir1/library", "files": ["x.jpg"], "lat": 48, "lon": 16}
+    assert client.post("/api/apply", json=change).status_code == 403
+    assert client.get("/api/meta", params=where).status_code == 403
     assert fake_exiftool.writes == 0
 
 
 def test_rotate_journals_and_refuses_other_formats(client, fake_exiftool):
     where = {"subdir": f"dir1/{FOLDER}", "file": FILE, "direction": "ccw"}
-    assert client.post("/rotate", data=where).json()["ok"] is True
+    assert client.post("/rotate", json=where).json()["ok"] is True
     assert list(fake_exiftool.data.values()) == [{"IFD0:Orientation": 8}]
     assert "Links gedreht" in client.get("/history").text
-    assert client.post("/rotate", data={**where, "file": "z.png"}).status_code == 400
+    assert client.post("/rotate", json={**where, "file": "z.png"}).status_code == 400
 
 
 def test_unknown_undo_is_reported(client):
-    assert "nicht gefunden" in client.get(
-        client.post("/history/99/undo").headers["location"]
-    ).text
+    assert client.post("/api/undo/99").status_code == 404
 
 
 def test_scan_uses_its_own_exiftool_process():
@@ -128,7 +157,7 @@ def test_health_answers_while_editor_waits(client, fake_exiftool, monkeypatch):
     with client:
         monkeypatch.setattr(main.gap_index, "latest_job", lambda: {})
         page = threading.Thread(
-            target=client.get, args=("/",), kwargs={"params": {"subdir": f"dir1/{FOLDER}"}}
+            target=client.get, args=("/api/meta",), kwargs={"params": {"subdir": f"dir1/{FOLDER}", "file": FILE}}
         )
         page.start()
         assert waiting.wait(5)

@@ -46,15 +46,29 @@ class ChangeLog:
             self._conn.close()
 
     def begin(
-        self, action: str, folder: str, tags: list[str], before: dict[str, dict]
+        self,
+        action: str,
+        folder: str,
+        tags: list[str],
+        before: dict[str, dict],
+        batch_id: int | None = None,
     ) -> int:
-        """Store the old values. Must succeed before any file is written."""
+        """Store the old values. Must succeed before any file is written.
+
+        Large selections arrive in portions; *batch_id* adds to the same change.
+        """
         with self._lock, self._conn:
-            cur = self._conn.execute(
-                "INSERT INTO batches (created_at, action, folder, tags) VALUES (?, ?, ?, ?)",
-                (utc_now(), action, folder, json.dumps(tags)),
-            )
-            batch_id = int(cur.lastrowid)
+            if batch_id is None:
+                cur = self._conn.execute(
+                    "INSERT INTO batches (created_at, action, folder, tags) VALUES (?, ?, ?, ?)",
+                    (utc_now(), action, folder, json.dumps(tags)),
+                )
+                batch_id = int(cur.lastrowid)
+            elif not self._conn.execute(
+                "SELECT 1 FROM batches WHERE id=? AND action=? AND folder=? AND tags=?",
+                (batch_id, action, folder, json.dumps(tags)),
+            ).fetchone():
+                raise ValueError("Die Portion passt nicht zur begonnenen Änderung.")
             self._conn.executemany(
                 "INSERT INTO entries (batch_id, relpath, before) VALUES (?, ?, ?)",
                 [(batch_id, rel, json.dumps(values)) for rel, values in before.items()],
@@ -86,7 +100,7 @@ class ChangeLog:
                 "SELECT * FROM batches WHERE id=?", (batch_id,)
             ).fetchone()
             rows = self._conn.execute(
-                "SELECT * FROM entries WHERE batch_id=? ORDER BY relpath", (batch_id,)
+                "SELECT * FROM entries WHERE batch_id=? ORDER BY id", (batch_id,)
             ).fetchall()
         if batch is None:
             return None

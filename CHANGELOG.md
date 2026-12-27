@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Datum aus dem Dateinamen übernehmen (z. B. `2016-07-17 17.48.28.jpg`, `IMG_20240815_123001.jpg`).
+- Uhrzeit verschieben: Der Abstand zwischen den Fotos bleibt erhalten.
+- Vorhandenes Datum bzw. GPS wahlweise behalten.
+- Vorher/Nachher-Ansicht vor jedem Schreiben, Fortschritt bei großen Auswahlen.
+- Rasteransicht mit Miniaturen, Bereichsauswahl mit Umschalt+Klick, Blättern und Auswählen per Tastatur.
+- Ort und Datum vom angezeigten Foto übernehmen, Lieblingsorte merken.
+- Vorschaubild mit Mausrad zoomen und verschieben (Issue #8).
 - Verlauf (`/history`): Vor jeder Änderung werden die alten Werte gespeichert. Änderungen lassen sich pro Vorgang rückgängig machen; seither erneut geänderte Dateien bleiben dabei unberührt.
 - Von Immich verwaltete Ordner (Markierungsdatei `.immich`) sind gesperrt: nicht sichtbar, nicht gescannt, nicht änderbar. Weitere Ordnernamen über `EXCLUDE_DIRS`.
 - Anzeigenamen für `dir1`–`dir3` über `PHOTOS_LABEL_1`–`3`.
@@ -15,6 +22,9 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Der Editor lädt beim Blättern, Drehen und Schreiben nicht mehr neu; Auswahl und Eingaben bleiben erhalten.
+- GPS wird nur noch als vollständiges Paar aus Breite und Länge geschrieben.
+- `/apply` und `/history/{id}/undo` sind durch `/api/apply` und `/api/undo/{id}` ersetzt.
 - Drehen ist verlustfrei und ändert nur noch das EXIF-Orientierungs-Tag (JPEG).
 - Editor und Scan nutzen getrennte ExifTool-Prozesse und blockieren weder sich noch `/health`.
 - Doppelt eingebundene Foto-Verzeichnisse erscheinen nur einmal.
@@ -22,6 +32,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- GPS südlich des Äquators bzw. westlich von Greenwich verlor in vorhandenen XMP-Feldern das Vorzeichen.
 - Drehen löschte sämtliche EXIF-Daten und komprimierte das Bild neu.
 - Ordner und Dateien mit `&`, `#`, `+`, `%` oder Apostroph funktionieren in Links, Vorschau und nach dem Speichern.
 - Pfadprüfung akzeptierte Nachbarordner mit gleichem Namensanfang (z. B. `/photos_alt`).

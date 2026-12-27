@@ -39,74 +39,50 @@ Links befindet sich der Ordner-Browser:
 | Unterordnerliste | Klick auf einen Ordner springt in diesen Ordner. |
 | Dateiliste | Alle unterstützten Bilddateien im aktuellen Ordner. |
 
-- Klick auf einen Dateinamen lädt **rechts die Vorschau** (Thumbnail + EXIF-Tabelle).
-- Checkboxen in der Liste bestimmen, auf welche Dateien Änderungen angewendet werden.
+- Klick auf eine Datei zeigt rechts die Vorschau. Auswahl und Eingaben bleiben dabei erhalten.
+- Checkboxen bestimmen, welche Dateien geändert werden. **Umschalt+Klick** wählt einen Bereich.
+- **Raster / Liste** wechselt zwischen Miniaturen und Dateinamen.
+- Tastatur: Pfeiltasten blättern, die Leertaste wählt die angezeigte Datei aus oder ab.
 
 ---
 
-## 2. EXIF-Vorschau & Navigation
+## 2. Vorschau
 
-Rechts zeigt die **EXIF-Vorschau**:
-
-- Oben: Dateiname der aktuell ausgewählten Datei.
-- Darunter: Thumbnail der Datei.
-- Buttons **Links drehen / Rechts drehen** drehen JPEGs verlustfrei: Nur das EXIF-Orientierungs-Tag ändert sich, Bilddaten und übrige Metadaten bleiben gleich.
-- Buttons **Vorheriges / Nächstes** wechseln zur benachbarten Datei im aktuellen Ordner.
-- EXIF-Tabelle listet die wichtigsten Metadaten (Datum, GPS, Kamera, Objektiv usw.).
-
-Nach einem Drehvorgang lädt die Seite neu, sodass Thumbnail und EXIF-Daten garantiert aktuell sind.
+- **Mausrad** zoomt bis 800 % zur Mausposition, **Ziehen** verschiebt, **Doppelklick** setzt zurück.
+- **Links / Rechts drehen** dreht JPEGs verlustfrei: Nur das EXIF-Orientierungs-Tag ändert
+  sich, Bilddaten und übrige Metadaten bleiben gleich.
+- **Ort / Datum in Eingabe übernehmen** kopiert die Werte des angezeigten Fotos in das Formular.
 
 ---
 
 ## 3. Datum ändern
 
-Im Bereich **Metadaten bearbeiten**:
-
-- Feld **Datum & Zeit** ist ein `datetime-local` Eingabefeld.
-- Beim Tippen oder Ändern wird automatisch ein EXIF-konformer String im Format
-  `YYYY:MM:DD HH:MM:SS` erzeugt und beim Schreiben verwendet.
-
-Du kannst entweder direkt tippen oder den Browser-Datepicker verwenden.
-
----
-
-## 4. GPS-Koordinaten ändern
-
-### Direkte Eingabe
-
-- Felder **Lat** und **Lon** akzeptieren Dezimalgrad (z.B. `48.4010`, `16.1680`).
-
-### Karte
-
-- Die Karte zeigt die aktuelle Position des Markers.
-- Klick in die Karte setzt den Marker.
-- Drag & Drop des Markers verschiebt die Position.
-- Die Felder **Lat/Lon** werden bei Änderungen automatisch aktualisiert.
-
-### Ortssuche (Nominatim)
-
-- Im Feld **Ort suchen** kannst du z.B. eine Adresse oder einen Ortsnamen eingeben.
-- Klick auf **Suchen** nutzt OpenStreetMap Nominatim, um Koordinaten zu finden.
-- Bei Erfolg wird der Marker versetzt, die Karte zentriert und Lat/Lon übernommen.
-
-> Hinweis: Die Nutzung von Nominatim unterliegt den Nutzungsbedingungen der OSMF.
-
----
-
-## 5. Änderungen schreiben
-
-Unterhalb der Metadatenfelder befindet sich der Button:
-
-| Button | Wirkung |
+| Aktion | Wirkung |
 |---|---|
-| **Auf ausgewählte Dateien anwenden** | Schreibt Datum/GPS auf alle markierten Dateien im aktuellen Ordner. |
+| festes Datum setzen | Alle ausgewählten Fotos erhalten dieselbe Zeit. |
+| Uhrzeit verschieben | Jede Aufnahmezeit wird um denselben Betrag verschoben, z. B. bei falscher Kamerauhr. |
+| aus Dateinamen übernehmen | Liest Datum und Uhrzeit aus Namen wie `2016-07-17 17.48.28.jpg`. Ohne Uhrzeit gilt 12:00. |
 
-Ablauf:
+**Vorhandenes Datum behalten** ändert nur Fotos ohne Aufnahmedatum und ist beim Dateinamen
+vorausgewählt. Geschrieben werden `DateTimeOriginal`, `CreateDate` und `ModifyDate`.
 
-1. Dateien in der Liste per Checkbox markieren.
-2. Datum und/oder GPS-Felder ausfüllen.
-3. Button klicken.
-4. Status-Meldung oben (grüner Kasten) bestätigt Erfolg oder zeigt einen Fehler.
+---
+
+## 4. Ort ändern
+
+- Breite und Länge als Dezimalgrad eingeben, in die Karte klicken oder einen Ort suchen
+  (OpenStreetMap Nominatim, es gelten dessen Nutzungsbedingungen).
+- **Lieblingsorte** werden auf dem Server gespeichert und gelten für alle Geräte.
+- Der rote Kreis zeigt die Position des angezeigten Fotos.
+- **Vorhandenes GPS behalten** ändert nur Fotos ohne Position.
+
+---
+
+## 5. Änderungen prüfen und schreiben
+
+1. Dateien auswählen und Datum oder Ort eingeben.
+2. **Änderungen prüfen …** zeigt für jede Datei alte und neue Werte. Bis hier wird nichts geschrieben.
+3. **Schreiben** übernimmt die Änderungen, danach ist **Rückgängig machen** direkt verfügbar.
 
 Die Dateien werden direkt überschrieben. Die alten Werte stehen im **Verlauf**.
 

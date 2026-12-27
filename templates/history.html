@@ -2,8 +2,10 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Verlauf – ExifTool GUI</title>
   <link rel="stylesheet" href="/static/main.css" />
+  <script src="/static/common.js" defer></script>
   <script src="/static/history.js" defer></script>
 </head>
 <body>
@@ -16,7 +18,7 @@
     </nav>
   </header>
 
-  {% if message %}<div class="message">{{ message }}</div>{% endif %}
+  <div id="message" class="message" role="status" hidden></div>
 
   <main class="history files">
     {% if temporary %}
@@ -24,9 +26,7 @@
     {% endif %}
 
     {% macro undo_button(id) %}
-      <form method="post" action="/history/{{ id }}/undo" class="inline-form">
-        <button type="submit">Rückgängig machen</button>
-      </form>
+      <button type="button" class="small" data-undo="{{ id }}">Rückgängig machen</button>
     {% endmacro %}
 
     {% if detail %}
