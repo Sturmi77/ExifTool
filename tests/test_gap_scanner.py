@@ -127,6 +127,56 @@ def test_scan_marks_read_only_folder(tmp_path):
     index.close()
 
 
+def test_folder_scan_leaves_the_rest_alone(tmp_path):
+    photos = tmp_path / "photos"
+    names = ["dir1/a.jpg", "dir1/sub/b.jpg", "dir1/sub/c.jpg", "dir1/sub2/d.jpg", "dir2/ro/e.jpg"]
+    for name in names:
+        _jpg(photos / name)
+    fake = FakeExif()
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    scanner = GapScanner(index, fake, photos, writable_fn=lambda p: p.name != "ro")
+    scanner._scan(index.create_job())
+    last_full = index.totals()["last_scan"]
+    assert last_full
+
+    # Gelöscht und neu: beides zählt nur im gescannten Ordner.
+    for name in ("dir1/sub/b.jpg", "dir1/sub2/d.jpg"):
+        (photos / name).unlink()
+    _jpg(photos / "dir1/sub/neu.jpg")
+    _jpg(photos / "dir1/sub2/neu.jpg")
+    fake.calls.clear()
+    scanner._scan(index.create_job("dir1/sub"), "dir1/sub")
+    assert [Path(p).name for call in fake.calls for p in call] == ["neu.jpg"]
+    assert set(index.known_fingerprints()) == {
+        "dir1/a.jpg", "dir1/sub/c.jpg", "dir1/sub/neu.jpg", "dir1/sub2/d.jpg", "dir2/ro/e.jpg",
+    }
+    folders = {f["relpath"]: f for f in index.list_folders()}
+    assert folders["dir1"]["photo_count"] == 4
+    assert folders["dir2/ro"]["is_writable"] == 0
+    # Ein Ordner-Scan gilt nicht als vollständige Prüfung.
+    index._conn.execute("UPDATE jobs SET finished_at='2099' WHERE folder!=''")
+    assert index.totals()["last_scan"] == last_full
+    index.close()
+
+
+def test_full_scan_reads_unchanged_files_again(tmp_path):
+    photos = tmp_path / "photos"
+    path = photos / "dir1" / "a.jpg"
+    _jpg(path)
+    fake = FakeExif()
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    scanner = GapScanner(index, fake, photos, writable_fn=lambda p: True)
+    scanner._scan(index.create_job())
+    assert _has_date(index) == {"dir1/a.jpg": 0}
+    fake.by_path = {str(path): {"DateTimeOriginal": "2024:01:01 00:00:00"}}
+    scanner._scan(index.create_job())
+    assert _has_date(index) == {"dir1/a.jpg": 0}
+    scanner._scan(index.create_job(full=True), full=True)
+    assert _has_date(index) == {"dir1/a.jpg": 1}
+    assert index.latest_job()["skipped"] == 0
+    index.close()
+
+
 def test_eta_seconds_from_progress():
     from datetime import datetime, timedelta, timezone
 

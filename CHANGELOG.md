@@ -5,6 +5,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Lückenfinder: einzelne Ordner scannen, außerdem alles neu einlesen, auch unveränderte Fotos.
 - Editor markiert Fotos ohne Datum oder Ort und zeigt auf Wunsch nur diese.
 - Großansicht des angezeigten Fotos.
 - Koordinaten lassen sich in die Ortssuche eingeben, Lieblingsorte mit einem Klick wählen.
@@ -30,6 +31,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Lückenfinder neu aufgebaut: Zahlen je Lücke, Ordner mit den meisten Lücken zuerst, von dort gefiltert in den Editor.
 - Neue Oberfläche: Seitenleiste mit Ordnerbaum, Miniaturen als Standard, Foto und Eingaben nebeneinander, helles und dunkles Aussehen, eigene Ansicht für Handys.
 - WebP, GIF, HEIF und AVIF lassen sich bearbeiten und erscheinen im Lückenfinder.
 - Schreibende Anfragen von fremden Webseiten werden abgelehnt.
@@ -43,6 +45,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- Ein abgebrochener Scan zeigt nur lesbare Ordner nicht mehr als beschreibbar an.
 - Reagiert ExifTool beim Lesen nicht oder stürzt es ab, bricht der Vorgang mit einer Meldung ab und ExifTool startet neu, statt die App zu blockieren.
 - „Datum stimmt bereits“ gilt nur noch, wenn alle geschriebenen Datumsfelder übereinstimmen.
 - Beim Blättern lassen sich Ort und Datum des vorigen Fotos nicht mehr versehentlich übernehmen.

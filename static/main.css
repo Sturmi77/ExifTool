@@ -372,6 +372,10 @@ progress {
   background: var(--panel);
 }
 
+.page .dir-list {
+  margin: 0;
+}
+
 .empty {
   color: var(--soft);
 }
@@ -853,6 +857,10 @@ button.over:disabled {
   color: var(--ink);
 }
 
+#full-dialog {
+  width: min(520px, 94vw);
+}
+
 .review::backdrop {
   background: #0009;
 }
@@ -905,6 +913,7 @@ button.over:disabled {
 
 /* ── Lückenfinder, Import und Verlauf ──────────────────────────────────────── */
 .page {
+  grid-auto-rows: max-content;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -930,12 +939,159 @@ button.over:disabled {
   gap: 0.6rem 0.9rem;
 }
 
-.scan-bar h1 {
-  margin-right: auto;
+.scan-bar .bar-title {
+  flex: 1 1 12rem;
 }
 
-.scan-progress {
+.scan-bar progress {
   flex-basis: 100%;
+}
+
+.menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.menu summary {
+  list-style: none;
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu > div {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 0.5rem;
+  width: 250px;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px #0003;
+}
+
+.menu .button {
+  text-align: center;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.stats a {
+  padding: 0.8rem 1rem;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.stats a:hover {
+  border-color: var(--line);
+}
+
+.stats a[aria-current] {
+  border-color: var(--accent);
+}
+
+.stats b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.9rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.more-filters summary {
+  width: max-content;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.more-filters form {
+  margin-top: 0.7rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 1.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  padding: 0.35rem 0;
+  border-bottom: 3px solid transparent;
+  color: var(--soft);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tabs a[aria-current] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.gap-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr) 8.5rem 7.5rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 56px;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gap-rows li:last-child {
+  border: 0;
+}
+
+.gap-rows div > a {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gap-rows .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.gap-rows .button .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.meter {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--sink);
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  min-width: 4px;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--accent);
+}
+
+.tree small {
+  margin-left: auto;
+  color: var(--soft);
 }
 
 .gap-filters {
@@ -970,27 +1126,6 @@ button.over:disabled {
 
 .gap-filters .actions {
   grid-column: 1 / -1;
-}
-
-.gaps-layout {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
-  align-items: start;
-  gap: 1rem;
-}
-
-.folder-tree li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.5rem;
-  padding: 0.4rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.folder-editor {
-  margin-left: auto;
-  font-size: 0.87rem;
 }
 
 .pager {
@@ -1042,10 +1177,6 @@ button.over:disabled {
 
   .dir-list.with-files li {
     flex: none;
-  }
-
-  .gaps-layout {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1142,8 +1273,22 @@ button.over:disabled {
     display: block;
   }
 
-  .bar-title {
+  .bar-title,
+  .scan-bar .bar-title {
     flex-basis: 100%;
+  }
+
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .gap-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem 1rem;
+  }
+
+  .gap-rows .button {
+    grid-area: 1 / 2;
   }
 
   .insp-foot {

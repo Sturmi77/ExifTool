@@ -3,170 +3,196 @@
 {% from "_icons.html" import icon %}
 {% block title %}EXIF-Lückenfinder{% endblock %}
 {% block scripts %}
+  <script src="{{ asset('common.js') }}" defer></script>
   <script src="{{ asset('gaps.js') }}" defer></script>
 {% endblock %}
 
+{% block side %}
+  <nav class="tree" aria-label="Ordner">
+    <h2>Ordner</h2>
+    {% for node in tree %}
+      <a href="{{ node.href }}" style="--depth: {{ node.depth }}" title="{{ node.label }}"
+        {% if node.path == query.prefix %}class="current" aria-current="true"{% endif %}>{{ icon("folder") }}<span>{{ node.label }}</span>{% if node.count %}<small>{{ node.count }}</small>{% endif %}</a>
+    {% endfor %}
+  </nav>
+{% endblock %}
+
+{% macro number(value) %}{{ "{:,}".format(value).replace(",", ".") }}{% endmacro %}
+
 {% block main %}
   <main class="page">
-  <section class="scan-bar">
-    <h1>Lückenfinder</h1>
-    {% if scan_time() %}<span class="hint">täglich um {{ scan_time() }} Uhr</span>{% endif %}
-    <button type="button" id="scan-cancel" disabled>Abbrechen</button>
-    <button type="button" id="scan-start" class="primary">Scan starten</button>
-    <div class="scan-progress">
-      <progress id="scan-progress" max="{{ job.total or 1 }}" value="{{ job.done or 0 }}"></progress>
-      <span id="scan-label" class="muted">
-        {% if job.running %}Scan läuft: {{ job.done }} / {{ job.total }}{% if job.eta_seconds %} – ca. {{ (job.eta_seconds / 60) | round(0, 'ceil') | int }} Min.{% endif %}
-        {% elif job.status == "done" %}Fertig: {{ job.done }} Dateien, {{ job.skipped or 0 }} übersprungen
-        {% elif job.status == "cancelled" %}Abgebrochen
-        {% elif job.status == "error" %}Scan fehlgeschlagen
-        {% else %}Noch kein Scan{% endif %}
-      </span>
-    </div>
-  </section>
-  <p id="scan-error" class="error" hidden></p>
-
-  <form method="get" action="/gaps" class="gap-filters panel" id="gap-filters">
-    <fieldset>
-      <legend>Lücken</legend>
-      <label class="check"><input type="checkbox" name="missing_exif" value="1" {% if query.missing_exif %}checked{% endif %} /> Kein EXIF-Block</label>
-      <label class="check"><input type="checkbox" name="missing_date" value="1" {% if query.missing_date %}checked{% endif %} /> Kein Datum</label>
-      <label class="check"><input type="checkbox" name="missing_gps" value="1" {% if query.missing_gps %}checked{% endif %} /> Kein GPS</label>
-      <label class="check"><input type="checkbox" name="missing_make" value="1" {% if query.missing_make %}checked{% endif %} /> Keine Kamera</label>
-    </fieldset>
-    <fieldset>
-      <legend>Pfad</legend>
-      <label>Wurzel
-        <select name="root">
-          <option value="" {% if not query.root %}selected{% endif %}>alle</option>
-          {% for key, label in dir_labels.items() %}
-            <option value="{{ key }}" {% if query.root == key %}selected{% endif %}>{{ label }} ({{ key }})</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Ordner
-        <input type="text" name="prefix" value="{{ query.prefix | e }}" placeholder="dir1/urlaub" />
-      </label>
-      <label>Typ
-        <input type="text" name="ext" value="{{ query.ext | e }}" placeholder="jpg" size="6" />
-      </label>
-    </fieldset>
-    <fieldset>
-      <legend>Datum &amp; Schreibbarkeit</legend>
-      <label>Quelle
-        <select name="date_field">
-          <option value="exif" {% if query.date_field == "exif" %}selected{% endif %}>EXIF-Datum</option>
-          <option value="file" {% if query.date_field == "file" %}selected{% endif %}>Dateisystem</option>
-        </select>
-      </label>
-      <label>von <input type="date" name="date_from" value="{{ query.date_from | e }}" /></label>
-      <label>bis <input type="date" name="date_to" value="{{ query.date_to | e }}" /></label>
-      <label>Schreibbarkeit
-        <select name="writable">
-          <option value="all" {% if query.writable == "all" %}selected{% endif %}>alle</option>
-          <option value="rw" {% if query.writable == "rw" %}selected{% endif %}>nur beschreibbar</option>
-          <option value="ro" {% if query.writable == "ro" %}selected{% endif %}>nur lesen</option>
-        </select>
-      </label>
-    </fieldset>
-    <fieldset>
-      <legend>Ordner-Schwelle</legend>
-      <label>mind. Dateien <input type="number" name="min_count" min="0" value="{{ query.min_count }}" /></label>
-      <label>mind. % <input type="number" name="min_pct" min="0" max="100" step="1" value="{{ query.min_pct }}" /></label>
-    </fieldset>
-    <div class="actions">
-      <button type="submit" class="primary">Filtern</button>
-      <a class="button" href="/gaps">Zurücksetzen</a>
-      <a class="button" href="/gaps/export.csv?{{ filter_qs }}">CSV exportieren</a>
-    </div>
-  </form>
-
-  <div class="gaps-layout">
-    <section class="panel">
-      <h2>Ordner ({{ folders|length }})</h2>
-      {% if folders %}
-        <ul class="folder-tree">
-          {% for folder in folders %}
-            <li style="padding-left: {{ folder.depth }}rem">
-              {{ icon("folder") }}
-              <a href="{{ folder.href }}">{{ folder.label }}</a>
-              <span class="muted">{{ folder.photo_count }}</span>
-              {% if folder.show_date and folder.missing_date_count %}<span class="badge">{{ folder.missing_date_count }}/{{ folder.photo_count }} ohne Datum</span>{% endif %}
-              {% if folder.show_gps and folder.missing_gps_count %}<span class="badge">{{ folder.missing_gps_count }}/{{ folder.photo_count }} ohne GPS</span>{% endif %}
-              {% if folder.show_exif and folder.missing_exif_count %}<span class="badge">{{ folder.missing_exif_count }}/{{ folder.photo_count }} ohne EXIF</span>{% endif %}
-              {% if folder.show_make and folder.missing_make_count %}<span class="badge">{{ folder.missing_make_count }}/{{ folder.photo_count }} ohne Kamera</span>{% endif %}
-              {% if not folder.is_writable %}<span class="badge badge-ro">{{ icon("lock") }} nur lesen</span>{% endif %}
-              {% if folder.relpath %}<a class="folder-editor" href="{{ folder.editor_href }}">Im Editor</a>{% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p>Keine Ordner im Index. Starte einen Scan.</p>
+    <header class="scan-bar" id="scan" data-job="{{ job | tojson | forceescape }}">
+      <div class="bar-title">
+        {% if query.prefix %}
+          <nav class="breadcrumb" aria-label="Pfad">
+            {% for crumb in breadcrumb[:-1] %}<a href="{{ crumb.href }}">{{ crumb.label }}</a><span class="sep">/</span>{% endfor %}
+          </nav>
+          <h1>Lückenfinder: {{ breadcrumb[-1].label }}</h1>
+        {% else %}
+          <h1>Lückenfinder</h1>
+        {% endif %}
+        <p id="scan-label" class="hint" role="status"></p>
+      </div>
+      <button type="button" id="scan-cancel" hidden>Abbrechen</button>
+      {% if query.prefix %}
+        <button type="button" data-scan="{{ query.prefix }}">Diesen Ordner scannen</button>
       {% endif %}
-    </section>
+      <button type="button" data-scan="" class="primary">Nach Änderungen suchen</button>
+      <details class="menu">
+        <summary class="button">Mehr</summary>
+        <div>
+          <a class="button" href="{{ csv_href }}">Als CSV exportieren</a>
+          <button type="button" id="scan-full">Alles neu einlesen …</button>
+          {% if scan_time() %}<p class="hint">Nach Änderungen wird täglich um {{ scan_time() }} Uhr gesucht.</p>{% endif %}
+        </div>
+      </details>
+      <progress id="scan-progress" hidden></progress>
+    </header>
+    <p id="scan-error" class="message message-error" role="alert" hidden></p>
+
+    <nav class="stats" aria-label="Lücke">
+      {% for card in cards %}
+        <a href="{{ card.href }}" {% if card.active %}aria-current="true"{% endif %}><b>{{ number(card.count) }}</b> {{ card.label }}</a>
+      {% endfor %}
+    </nav>
+
+    {% if subfolders %}
+      <ul class="dir-list with-files">
+        {% for node in subfolders %}
+          <li><a href="{{ node.href }}">{{ icon("folder") }}<span>{{ node.label }}</span></a></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <details class="more-filters" {% if extra_filters %}open{% endif %}>
+      <summary>Weitere Filter{% if extra_filters %} ({{ extra_filters }} aktiv){% endif %}</summary>
+      <form method="get" action="/gaps" class="gap-filters panel" id="gap-filters">
+        <input type="hidden" name="view" value="{{ view }}" />
+        <input type="hidden" name="prefix" value="{{ query.prefix }}" />
+        <fieldset>
+          <legend>Es fehlt alles Angehakte</legend>
+          <label class="check"><input type="checkbox" name="missing_date" value="1" {% if query.missing_date %}checked{% endif %} /> Datum</label>
+          <label class="check"><input type="checkbox" name="missing_gps" value="1" {% if query.missing_gps %}checked{% endif %} /> Ort</label>
+          <label class="check"><input type="checkbox" name="missing_make" value="1" {% if query.missing_make %}checked{% endif %} /> Kamera</label>
+          <label class="check"><input type="checkbox" name="missing_exif" value="1" {% if query.missing_exif %}checked{% endif %} /> EXIF-Block</label>
+        </fieldset>
+        <fieldset>
+          <legend>Zeitraum</legend>
+          <label>Datum aus
+            <select name="date_field">
+              <option value="exif" {% if query.date_field == "exif" %}selected{% endif %}>Aufnahme</option>
+              <option value="file" {% if query.date_field == "file" %}selected{% endif %}>Datei</option>
+            </select>
+          </label>
+          <label>von <input type="date" name="date_from" value="{{ query.date_from }}" /></label>
+          <label>bis <input type="date" name="date_to" value="{{ query.date_to }}" /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Dateien</legend>
+          <label>Typ <input type="text" name="ext" value="{{ query.ext }}" placeholder="jpg" /></label>
+          <label>Zugriff
+            <select name="writable">
+              <option value="all" {% if query.writable == "all" %}selected{% endif %}>alle</option>
+              <option value="rw" {% if query.writable == "rw" %}selected{% endif %}>beschreibbar</option>
+              <option value="ro" {% if query.writable == "ro" %}selected{% endif %}>nur lesen</option>
+            </select>
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>Nur Ordner mit mindestens</legend>
+          <label>Fotos <input type="number" name="min_count" min="0" value="{{ query.min_count }}" /></label>
+          <label>Prozent <input type="number" name="min_pct" min="0" max="100" step="any" value="{{ "%g" | format(query.min_pct) }}" /></label>
+        </fieldset>
+        <div class="actions">
+          <button type="submit" class="primary">Filtern</button>
+          <a class="button" href="/gaps">Zurücksetzen</a>
+        </div>
+      </form>
+    </details>
 
     <section class="panel">
-      <h2>Dateien ({{ total }})</h2>
-      {% if files %}
-        <div class="select-all-row">
-          <button type="button" id="open-selected" class="button">Auswahl im Editor öffnen</button>
-          <span class="hint">Nur beschreibbare Dateien, und nur aus demselben Ordner.</span>
+      <nav class="tabs" aria-label="Ansicht">
+        <a href="{{ folders_href }}" {% if view == "folders" %}aria-current="true"{% endif %}>Ordner {{ number(folder_total) }}</a>
+        <a href="{{ files_href }}" {% if view == "files" %}aria-current="true"{% endif %}>Dateien {{ number(file_total) }}</a>
+      </nav>
+
+      {% if not photos and query.prefix and not extra_filters %}
+        <p>In diesem Ordner sind noch keine Fotos erfasst. „Diesen Ordner scannen“ liest sie ein.</p>
+      {% elif not job.photos %}
+        <p>Noch keine Fotos erfasst. „Nach Änderungen suchen“ liest alle Fotos ein.</p>
+      {% elif view == "folders" %}
+        {% if folders %}
+          <ul class="gap-rows">
+            {% for folder in folders %}
+              <li>
+                <div>
+                  <a href="{{ folder.href }}">{{ path_label(folder.path) if "/" not in folder.path else folder.path.rpartition("/")[2] }}</a>
+                  {% if "/" in folder.path %}<span class="hint">{{ path_label(folder.path.rpartition("/")[0]) }}</span>{% endif %}
+                </div>
+                <div class="meter" aria-hidden="true"><i style="width: {{ "%.1f" | format(folder.percent) }}%"></i></div>
+                <span class="muted">{{ number(folder.count) }} von {{ number(folder.photos) }}</span>
+                {% if folder.writable %}
+                  <a class="button" href="{{ folder.editor_href }}">Bearbeiten</a>
+                {% else %}
+                  <a class="button" href="{{ folder.editor_href }}" title="Dieser Ordner ist nur lesbar">{{ icon("lock") }} Ansehen</a>
+                {% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p>Kein Ordner passt zu dieser Auswahl.</p>
+        {% endif %}
+      {% elif files %}
+        <div class="actions">
+          <button type="button" id="open-selected">Auswahl im Editor öffnen</button>
+          <span class="hint">Nur beschreibbare Dateien aus demselben Ordner.</span>
         </div>
         <div class="table-scroll">
           <table class="table">
-            <thead>
-              <tr>
-                <th><span title="Auswahl">Wahl</span></th>
-                <th>Datei</th>
-                <th>Datum</th>
-                <th>GPS</th>
-                <th>Lücken</th>
-                <th></th>
-              </tr>
-            </thead>
+            <thead><tr><th><span title="Auswahl">Wahl</span></th><th>Datei</th><th>Datum</th><th>Ort</th><th>Es fehlt</th><th></th></tr></thead>
             <tbody>
               {% for f in files %}
                 <tr>
-                  <td>
-                    {% if f.writable %}
-                      <input type="checkbox" class="gap-select"
-                        data-subdir="{{ f.editor_subdir | e }}"
-                        data-name="{{ f.editor_name | e }}" />
-                    {% endif %}
-                  </td>
-                  <td>
-                    {{ f.relpath }}
-                    {% if not f.writable %}<span class="badge badge-ro">{{ icon("lock") }} nur lesen</span>{% endif %}
-                  </td>
+                  <td>{% if f.writable %}<input type="checkbox" class="gap-select" aria-label="{{ f.editor_name }} auswählen" data-subdir="{{ f.editor_subdir }}" data-name="{{ f.editor_name }}" />{% endif %}</td>
+                  <td>{{ f.relpath }}{% if not f.writable %} <span class="badge badge-ro">{{ icon("lock") }} nur lesen</span>{% endif %}</td>
                   <td>{{ f.datetime or "—" }}</td>
+                  <td>{% if f.lat is not none and f.lon is not none %}{{ "%.4f"|format(f.lat) }}, {{ "%.4f"|format(f.lon) }}{% else %}—{% endif %}</td>
                   <td>
-                    {% if f.lat is not none and f.lon is not none %}{{ "%.4f"|format(f.lat) }}, {{ "%.4f"|format(f.lon) }}{% else %}—{% endif %}
-                  </td>
-                  <td>
-                    {% if not f.has_exif %}<span class="badge">EXIF</span>{% endif %}
                     {% if not f.has_date %}<span class="badge">Datum</span>{% endif %}
-                    {% if not f.has_gps %}<span class="badge">GPS</span>{% endif %}
+                    {% if not f.has_gps %}<span class="badge">Ort</span>{% endif %}
                     {% if not f.has_make %}<span class="badge">Kamera</span>{% endif %}
+                    {% if not f.has_exif %}<span class="badge">EXIF</span>{% endif %}
                   </td>
-                  <td>
-                    <a href="/?subdir={{ f.editor_subdir | urlencode }}&amp;selected={{ f.editor_name | urlencode }}">Im Editor</a>
-                  </td>
+                  <td><a href="/?subdir={{ f.editor_subdir | urlencode }}&amp;selected={{ f.editor_name | urlencode }}">Im Editor</a></td>
                 </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-        {% if pages > 1 %}
-          <p class="pager">
-            {% if query.page > 1 %}<a href="/gaps?{{ prev_qs }}">Zurück</a>{% endif %}
-            Seite {{ query.page }} / {{ pages }}
-            {% if query.page < pages %}<a href="/gaps?{{ next_qs }}">Weiter</a>{% endif %}
-          </p>
-        {% endif %}
       {% else %}
-        <p>Keine Dateien für diese Filter.</p>
+        <p>Keine Datei passt zu dieser Auswahl.</p>
+      {% endif %}
+
+      {% if pages > 1 %}
+        <p class="pager">
+          {% if page > 1 %}<a href="{{ prev_href }}">Zurück</a>{% endif %}
+          Seite {{ page }} / {{ pages }}
+          {% if page < pages %}<a href="{{ next_href }}">Weiter</a>{% endif %}
+        </p>
       {% endif %}
     </section>
-  </div>
   </main>
+{% endblock %}
+
+{% block after %}
+  <dialog id="full-dialog" class="review">
+    <h2>Alles neu einlesen?</h2>
+    <p>Liest alle {{ number(job.photos) }} erfassten Fotos noch einmal, auch unveränderte. Das dauert
+      {% if full_minutes < 2 %}wenige Minuten{% elif full_minutes < 90 %}etwa {{ full_minutes | round | int }} Minuten{% else %}etwa {{ "%.1f" | format(full_minutes / 60) | replace(".", ",") }} Stunden{% endif %}.</p>
+    <p class="hint">Nötig ist das nur, wenn Werte im Lückenfinder nicht zu den Fotos passen. Neue und geänderte Fotos findet auch „Nach Änderungen suchen“. Nach einem Abbruch beginnt das Einlesen von vorn.</p>
+    <div class="actions">
+      <button type="button" id="full-cancel">Abbrechen</button>
+      <button type="button" id="full-start" class="primary">Neu einlesen</button>
+    </div>
+  </dialog>
 {% endblock %}

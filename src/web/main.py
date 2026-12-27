@@ -118,7 +118,7 @@ templates.env.globals.update(
     scan_time=lambda: _scan_time.strftime("%H:%M") if _scan_time else "",
 )
 install_login(app, templates, lambda: login)
-app.include_router(create_gaps_router(lambda: gap_scanner, templates, _photo_root_labels))
+app.include_router(create_gaps_router(lambda: gap_scanner, templates, _photo_root_labels, lambda subdir: _folder_tree(subdir)))
 
 
 @app.get("/health", include_in_schema=False)
@@ -168,6 +168,8 @@ def _list_images(folder: Path) -> list:
 def _folder_tree(subdir: str) -> list[dict]:
   """Ordner fuer die Seitenleiste, aufgeklappt bis zum aktuellen."""
   nodes = []
+  if is_blocked(BASE_PHOTOS_DIR, BASE_PHOTOS_DIR):
+    return nodes
 
   def add(folder: Path, parent: str, depth: int) -> None:
     for child in visible_subdirs(folder, BASE_PHOTOS_DIR):
@@ -245,7 +247,7 @@ def index(
     context={
       "subdir": subdir,
       "subdirs": subdirs,
-      "tree": [] if blocked else _folder_tree(subdir),
+      "tree": _folder_tree(subdir),
       "breadcrumb": breadcrumb,
       "files": rel_files,
       "selected": preview_file.name if preview_file else "",
