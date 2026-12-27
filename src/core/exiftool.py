@@ -95,6 +95,8 @@ class ExifToolWrapper:
                 auto_start=True,
                 check_execute=True,
             )
+            # auto_start startet erst beim ersten Befehl, das Zeitlimit braucht den Prozess vorher.
+            self._helper.run()
         return self._helper
 
     def close(self) -> None:
