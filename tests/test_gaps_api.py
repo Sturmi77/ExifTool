@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.gap_index import GapIndex
-from src.core.gap_scanner import GapScanner
+from src.core.gap_scanner import GapScanner, row_from_meta
 from src.web import main
 
 
@@ -143,6 +143,16 @@ def test_gaps_html_nav_and_filters(tmp_path, monkeypatch):
         assert "running" in status.json()
         assert "eta_seconds" in status.json()
 
+    index.close()
+
+
+def test_photo_in_the_root_and_page_past_the_end(tmp_path, monkeypatch):
+    index = _seeded_scanner(tmp_path, monkeypatch)
+    index.upsert_files([row_from_meta("oben.jpg", 1.0, 1, True, {})])
+    with TestClient(main.app) as client:
+        assert "Hauptordner" in client.get("/gaps").text
+        page = client.get("/gaps", params={"view": "files", "page": "99"}).text
+        assert "oben.jpg" in page and "dir1/a.jpg" in page
     index.close()
 
 

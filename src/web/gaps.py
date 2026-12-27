@@ -215,7 +215,7 @@ def create_gaps_router(
         rows = _folder_rows(index, query, found, view)
         inside = Counter()
         for path, count in found.items():
-            for parent in folder_ancestors(f"{path}/x"):
+            for parent in folder_ancestors(f"{path}/x" if path else "x"):
                 inside[parent] += count
 
         def link(**changes) -> str:
@@ -230,6 +230,8 @@ def create_gaps_router(
         total = file_total if view == "files" else len(rows)
         pages = max(1, (total + per_page - 1) // per_page)
         page = min(query.page, pages)
+        if view == "files" and page != query.page:
+            files, _ = index.query_files(replace(query, page=page))
         parts = query.prefix.split("/") if query.prefix else []
         extra = [
             query.ext, query.date_from, query.date_to, query.min_count, query.min_pct,
