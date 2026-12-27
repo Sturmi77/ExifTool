@@ -11,11 +11,7 @@
 <body>
   <header class="page-header">
     <h1>ExifTool GUI <span class="subtitle">&#x2014; Verlauf</span></h1>
-    <nav class="app-nav">
-      <a href="/">Editor</a>
-      <a href="/gaps">Lückenfinder</a>
-      <a href="/history" class="current">Verlauf</a>
-    </nav>
+    {% with current = "history" %}{% include "_nav.html" %}{% endwith %}
   </header>
 
   <div id="message" class="message" role="status" hidden></div>

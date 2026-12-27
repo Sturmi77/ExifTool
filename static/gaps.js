@@ -55,6 +55,7 @@ function renderJob(job) {
 
 async function fetchStatus() {
   const res = await fetch("/gaps/status");
+  if (res.status === 401) window.location.reload(); // Sitzung abgelaufen
   if (!res.ok) return null;
   return renderJob(await res.json());
 }

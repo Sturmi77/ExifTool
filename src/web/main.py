@@ -13,11 +13,15 @@ from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
 from src.core.gap_index import GapIndex, default_db_path
 from src.core.gap_scanner import GapScanner
+from src.core.immich import Immich, ImmichError, LibraryRefresher
+from src.core.nightly import DailyTask, parse_time
 from src.core.paths import PathBlocked, resolve_file, resolve_folder, visible_subdirs
 from src.core.photo_editor import ROTATABLE, Change, PhotoEditor
+from src.core.photo_import import PhotoImport
 from src.core.places import Places
 from src.core.utils import IMAGE_EXTS, parse_exif_date
 from src.core.writable import is_writable_dir
+from src.web.auth import Login, install_login
 from src.web.gaps import create_gaps_router
 
 import io
@@ -55,12 +59,33 @@ gap_scanner = GapScanner(gap_index, scan_exiftool, BASE_PHOTOS_DIR)
 change_log = ChangeLog(default_db_path("changes.sqlite"))
 editor = PhotoEditor(exiftool, change_log)
 places = Places(default_db_path("places.json"))
+login = Login.from_env()
+
+# Alles rund um Immich ist optional und ohne Konfiguration None.
+immich = Immich.from_env()
+library = LibraryRefresher(immich) if immich and immich.path_map else None
+photo_import = PhotoImport.from_env(
+    default_db_path("import.sqlite"), immich, scan_exiftool, BASE_PHOTOS_DIR
+)
+
+_scan_time = parse_time(os.environ.get("SCAN_TIME", ""))
+daily_scan = DailyTask(_scan_time, gap_scanner.start) if _scan_time else None
 
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    if daily_scan:
+        daily_scan.start()
+    if not login.enabled:
+        logger.warning("AUTH_PASSWORD_HASH fehlt: Zugriff ohne Anmeldung möglich")
     yield
+    if daily_scan:
+        daily_scan.stop()
     gap_scanner.cancel()
+    if photo_import:
+        photo_import.close()
+    if immich:
+        immich.close()
     gap_index.close()
     change_log.close()
     exiftool.close()
@@ -70,6 +95,23 @@ async def _lifespan(_app: FastAPI):
 app = FastAPI(title="ExifTool GUI (Web)", lifespan=_lifespan)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
+
+
+def _nav_items() -> list[tuple[str, str, str]]:
+    return [
+        ("/", "editor", "Editor"),
+        *([("/import", "import", "Import")] if photo_import else []),
+        ("/gaps", "gaps", "Lückenfinder"),
+        ("/history", "history", "Verlauf"),
+    ]
+
+
+templates.env.globals.update(
+    nav_items=_nav_items,
+    login_enabled=lambda: login.enabled,
+    scan_time=lambda: _scan_time.strftime("%H:%M") if _scan_time else "",
+)
+install_login(app, templates, lambda: login)
 app.include_router(create_gaps_router(lambda: gap_scanner, templates, _photo_root_labels))
 
 
@@ -86,10 +128,18 @@ def health() -> dict:
 
 def _refresh_index(paths: list[Path]) -> None:
   """Lueckenfinder nachziehen; die Aenderung selbst ist da schon geschrieben."""
+  if photo_import:
+    photo_import.store.forget([_rel(path) for path in paths])
   try:
     gap_scanner.refresh(BASE_PHOTOS_DIR, paths, exiftool)
   except Exception:
     logger.exception("Index konnte nicht aktualisiert werden")
+
+
+def _after_write(paths: list[Path], rotated: bool = False) -> None:
+  _refresh_index(paths)
+  if library:
+    library.submit([_rel(path) for path in paths], thumbnails=rotated)
 
 
 def _rel(path: Path) -> str:
@@ -128,6 +178,7 @@ def index(
   subdir: str = "",
   selected: Optional[str] = None,
   checked: List[str] = Query(default=[]),
+  gap: Literal["", "date", "gps"] = "",
 ):
   base = BASE_PHOTOS_DIR
   msg = ""
@@ -141,6 +192,10 @@ def index(
   subdirs = [path.name for path in visible_subdirs(folder, base)]
   files = _list_images(folder)
   breadcrumb = _breadcrumb(subdir)
+  if gap and photo_import:
+    names = photo_import.store.gap_names(_rel(folder), gap)
+    checked = [path.name for path in files if path.name in names]
+    selected = selected or next(iter(checked), None)
 
   parent_subdir = None
   if subdir:
@@ -157,7 +212,7 @@ def index(
   checked_names = []
   if folder_writable:
     wanted = set(checked)
-    if selected:
+    if selected and not gap:
       wanted.add(selected)
     checked_names = [name for name in rel_files if name in wanted]
 
@@ -177,6 +232,8 @@ def index(
       "message": msg,
       "folder_writable": folder_writable,
       "checked_names": set(checked_names),
+      "gap": gap,
+      "immich": library is not None,
     },
   )
 
@@ -290,7 +347,7 @@ def rotate(
   if result.error:
     return JSONResponse({"error": result.error}, status_code=500)
 
-  _refresh_index([path])
+  _after_write([path], rotated=True)
   return {"ok": True, "batch": result.batch_id}
 
 
@@ -384,7 +441,7 @@ def apply_change(body: ChangeRequest):
     logger.exception("Metadaten konnten nicht geschrieben werden")
     return JSONResponse({"error": str(exc)}, status_code=500)
   if result.changed:
-    _refresh_index(files)
+    _after_write(files)
   return {
     "batch": result.batch_id,
     "changed": result.changed,
@@ -400,7 +457,8 @@ def undo_change(batch_id: int, after: int = 0):
   except LookupError as exc:
     return JSONResponse({"error": str(exc)}, status_code=404)
   if result.restored:
-    _refresh_index(result.restored)
+    # Das Protokoll kann auch Drehungen enthalten.
+    _after_write(result.restored, rotated=True)
   return {
     "restored": len(result.restored),
     "skipped": [{"name": name, "reason": reason} for name, reason in result.skipped],
@@ -429,6 +487,82 @@ def save_place(place: Place):
 def delete_place(name: str):
   places.delete(name)
   return places.all()
+
+
+@app.get("/api/immich")
+def immich_status():
+  """Verbindung und Rechte pruefen."""
+  if immich is None:
+    return {"configured": False, "error": None}
+  try:
+    missing = immich.missing_permissions()
+    error = f"Dem Immich-API-Key fehlen Rechte: {', '.join(missing)}" if missing else None
+  except ImmichError as exc:
+    error = str(exc)
+  return {"configured": True, "error": error}
+
+
+@app.get("/api/immich/refresh")
+def immich_refresh_status():
+  return library.status() if library else {"pending": 0, "updated": 0, "missing": 0, "error": None}
+
+
+class ImportRequest(BaseModel):
+  upload: bool = False
+  include_undated: bool = False
+  include_changed: bool = False
+
+
+IMPORT_OFF = JSONResponse({"error": "Der Import ist nicht eingerichtet."}, status_code=404)
+
+
+@app.get("/import", response_class=HTMLResponse)
+def import_page(request: Request):
+  if photo_import is None:
+    return IMPORT_OFF
+  folders = photo_import.store.folders()
+  for folder in folders:
+    folder["label"] = " / ".join(c["label"] for c in _breadcrumb(folder["subdir"])[1:])
+  return templates.TemplateResponse(
+    request=request,
+    name="import.html",
+    context={
+      "folders": folders,
+      "problems": photo_import.store.problems(),
+      **photo_import.store.ready(),
+    },
+  )
+
+
+@app.get("/api/import")
+def import_status():
+  return photo_import.status() if photo_import else IMPORT_OFF
+
+
+@app.post("/api/import")
+def start_import(body: ImportRequest):
+  if photo_import is None:
+    return IMPORT_OFF
+  if not photo_import.start(body.upload, body.include_undated, body.include_changed):
+    return JSONResponse({"error": "Es läuft bereits ein Import."}, status_code=409)
+  return photo_import.status()
+
+
+@app.post("/api/import/cancel")
+def cancel_import():
+  if photo_import is None:
+    return IMPORT_OFF
+  photo_import.cancel()
+  return photo_import.status()
+
+
+@app.get("/api/summary")
+def summary():
+  """Zaehler fuer ein Dashboard, auch mit API_TOKEN abrufbar."""
+  result = gap_index.totals()
+  if photo_import:
+    result["import_open"] = photo_import.store.open_count()
+  return result
 
 
 HISTORY_PAGE_SIZE = 50

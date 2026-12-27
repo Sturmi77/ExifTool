@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Import – ExifTool GUI</title>
+  <link rel="stylesheet" href="/static/main.css" />
+  <script src="/static/common.js" defer></script>
+  <script src="/static/import.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>ExifTool GUI <span class="subtitle">&#x2014; Import nach Immich</span></h1>
+    {% with current = "import" %}{% include "_nav.html" %}{% endwith %}
+  </header>
+  <div id="message" class="message message-error" role="alert" hidden></div>
+
+  <main class="import">
+    <section class="files">
+      <h2>1. Prüfen</h2>
+      <p class="hint">Liest neue und geänderte Dateien und vergleicht sie mit Immich. Übertragen wird dabei nichts.</p>
+      <div class="actions">
+        <button type="button" id="check">Import-Ordner prüfen</button>
+        <button type="button" id="cancel" class="button-link" disabled>Abbrechen</button>
+      </div>
+      <progress id="progress" hidden></progress>
+      <p id="progress-text" role="status"></p>
+    </section>
+
+    <section class="files">
+      <h2>2. Lücken schließen</h2>
+      {% if folders %}
+      <div class="file-table-scroll">
+        <table class="file-table">
+          <thead><tr>
+            <th>Ordner</th><th>Dateien</th><th>Ohne Datum</th><th>davon Datum im Namen</th><th>Ohne GPS</th>
+            <th>Noch zu prüfen</th><th>Neu</th><th>In Immich</th><th>Nachträglich geändert</th><th>Im Papierkorb</th>
+          </tr></thead>
+          <tbody>
+            {% for f in folders %}
+            <tr>
+              <td><a href="/?subdir={{ f.subdir | urlencode }}">{{ f.label }}</a></td>
+              <td>{{ f.total }}</td>
+              <td>{% if f.no_date %}<a href="/?gap=date&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_date }} bearbeiten</a>{% else %}0{% endif %}</td>
+              <td>{{ f.name_date }}</td>
+              <td>{% if f.no_gps %}<a href="/?gap=gps&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_gps }} bearbeiten</a>{% else %}0{% endif %}</td>
+              <td>{{ f.open }}</td><td>{{ f.new }}</td><td>{{ f.sent }}</td><td>{{ f.changed }}</td><td>{{ f.trashed }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Die Links öffnen den Editor mit den betroffenen Fotos vorausgewählt. Videos zählen nicht als Lücke.</p>
+      {% else %}
+      <p>Noch nichts geprüft, oder der Import-Ordner ist leer.</p>
+      {% endif %}
+    </section>
+
+    <section class="files">
+      <h2>3. An Immich übergeben</h2>
+      <p>{{ ready }} neue Datei(en) sind bereit{% if undated %}, {{ undated }} weitere ohne Datum{% endif %}.</p>
+      <label><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben</label>
+      {% if changed %}
+      <label><input type="checkbox" id="include-changed" /> Auch {{ changed }} nachträglich geänderte übergeben. Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
+      {% endif %}
+      <div class="actions"><button type="button" id="upload">Prüfen und übergeben</button></div>
+      <p class="hint">Die Dateien im Import-Ordner bleiben liegen, bis du sie selbst löschst.</p>
+    </section>
+
+    {% if problems %}
+    <section class="files">
+      <h2>Hinweise</h2>
+      <ul>
+        {% for p in problems %}
+        <li><code>{{ p.relpath }}</code>:
+          {% if p.error %}{{ p.error }}
+          {% elif p.state == "trashed" %}liegt in Immich im Papierkorb
+          {% else %}wurde nach der Übergabe geändert{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>

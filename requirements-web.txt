@@ -9,3 +9,6 @@ Pillow>=10.0
 
 # Persistent ExifTool process (-stay_open) for batch reads/writes
 PyExifTool>=0.5.6
+
+# Immich API
+httpx>=0.27

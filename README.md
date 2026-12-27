@@ -20,6 +20,8 @@
 | ✅ Vorher/Nachher | Alte und neue Werte jeder Datei prüfen, bevor geschrieben wird |
 | 🔍 Lückenfinder | `/gaps` findet Dateien und Ordner ohne EXIF, Datum, GPS oder Kamera – inkl. Read-only-Badge und CSV-Export |
 | ↩ Verlauf | `/history` zeigt alte und neue Werte jeder Änderung und macht sie rückgängig |
+| 📥 Import nach Immich | `/import` prüft den Import-Ordner, führt zu den Lücken und übergibt neue Dateien |
+| 🔑 Anmeldung | Optionales Passwort über `AUTH_PASSWORD_HASH` |
 | 🔒 Ordnerschutz | Von Immich verwaltete Ordner sind automatisch gesperrt, weitere per `EXCLUDE_DIRS` |
 | 🐳 Docker-optimiert | Schlankes Image auf Basis `python:3.12-slim`, ideal für NAS / Home-Server |
 

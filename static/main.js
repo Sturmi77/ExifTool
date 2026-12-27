@@ -28,6 +28,7 @@ function showMessage(text, { error = false, batch = null } = {}) {
       button.disabled = true;
       try {
         showMessage(await undoBatch(batch, (n) => { button.textContent = `${n} zurückgesetzt …`; }));
+        reportImmich();
       } catch (error) {
         showMessage(error.message, { error: true, batch });
       }
@@ -123,6 +124,28 @@ function show(index) {
   loadMeta();
 }
 
+// Immich liest die geänderten Dateien im Hintergrund neu ein.
+async function reportImmich() {
+  if (document.body.dataset.immich !== "1") return;
+  const note = el("span", { className: "hint", textContent: " Immich wird aktualisiert …" });
+  $("message").append(note);
+  try {
+    let state;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      state = await api("/api/immich/refresh");
+    } while (state.pending && note.isConnected);
+    if (state.error) note.textContent = ` Immich: ${state.error}`;
+    else if (state.updated + state.missing === 0) note.remove();
+    else {
+      note.textContent = ` Immich liest ${state.updated} Datei(en) neu ein` +
+        (state.missing ? `, ${state.missing} dort nicht gefunden.` : ".");
+    }
+  } catch (error) {
+    note.textContent = ` Immich: ${error.message}`;
+  }
+}
+
 // Nach dem Schreiben Bild, Raster und Werte neu holen.
 function refreshPhotos() {
   photoVersion = Date.now();
@@ -138,6 +161,7 @@ async function rotate(direction) {
   try {
     const result = await api("/rotate", { body: { subdir, file: name, direction } });
     showMessage(`${name} gedreht.`, { batch: result.batch });
+    reportImmich();
   } catch (error) {
     showMessage(`Fehler beim Drehen: ${error.message}`, { error: true });
   }
@@ -334,6 +358,7 @@ async function write(change, names) {
   } else {
     showMessage(`${changed} Datei(en) aktualisiert.`, { batch });
   }
+  if (changed) reportImmich();
   window.scrollTo({ top: 0 });
   refreshPhotos();
 }
@@ -493,6 +518,10 @@ if (items.length) {
   });
   initList();
   if (writable) initForm();
+  if (writable && document.body.dataset.gap === "date") {
+    setDateMode("filename");
+    $("keep-date").checked = true;
+  }
   updateSelection();
   show(current);
 }

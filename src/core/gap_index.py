@@ -404,6 +404,22 @@ class GapIndex:
             ).fetchone()
         return dict(row) if row else None
 
+    def totals(self) -> dict:
+        """Counts for a dashboard and the time of the last complete scan."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT COUNT(*) AS photos,
+                    COALESCE(SUM(has_date = 0), 0) AS missing_date,
+                    COALESCE(SUM(has_gps = 0), 0) AS missing_gps
+                FROM files
+                """
+            ).fetchone()
+            last = self._conn.execute(
+                "SELECT MAX(finished_at) FROM jobs WHERE status='done'"
+            ).fetchone()[0]
+        return {**dict(row), "last_scan": last}
+
     def list_folders(self, query: GapQuery | None = None) -> list[dict]:
         with self._lock:
             rows = self._conn.execute(

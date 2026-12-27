@@ -166,3 +166,47 @@ def test_health_answers_while_editor_waits(client, fake_exiftool, monkeypatch):
         assert time.monotonic() - started < 2
         release.set()
         page.join()
+
+
+def test_import_page_leads_to_preselected_editor(client, tmp_path, monkeypatch, fake_exiftool):
+    from src.core.gap_index import GapIndex
+    from tests.fake_immich import FakeImmich
+
+    from src.core.immich import Immich
+    from src.core.photo_import import ImportStore, PhotoImport
+
+    assert client.get("/import").status_code == 404
+    assert "/import" not in client.get("/").text
+    job = PhotoImport(
+        ImportStore(tmp_path / "import.sqlite"),
+        Immich("http://immich", "key", transport=FakeImmich().transport),
+        fake_exiftool, main.BASE_PHOTOS_DIR, "dir1",
+    )
+    monkeypatch.setattr(main, "photo_import", job)
+    monkeypatch.setattr(main, "gap_index", GapIndex(tmp_path / "gaps.sqlite"))
+    monkeypatch.setattr(main, "immich", job.immich)
+    assert client.get("/api/immich").json() == {"configured": True, "error": None}
+    assert client.post("/api/import", json={}).status_code == 200
+    deadline = time.time() + 5
+    while client.get("/api/import").json()["running"]:
+        assert time.time() < deadline
+        time.sleep(0.01)
+    page = client.get("/import")
+    editor = client.get(next(h for h in links(page) if "gap=date" in h)).text
+    assert editor.count(" checked") == 2 and 'data-gap="date"' in editor
+    assert client.get("/api/summary").json()["import_open"] == 2
+    job.close()
+
+
+def test_writes_are_reported_to_immich(client, monkeypatch):
+    calls = []
+
+    class Library:
+        def submit(self, relpaths, thumbnails=False):
+            calls.append((relpaths, thumbnails))
+
+    monkeypatch.setattr(main, "library", Library())
+    batch = client.post("/api/apply", json=body(lat=1, lon=2)).json()["batch"]
+    client.post(f"/api/undo/{batch}")
+    rel = f"dir1/{FOLDER}/{FILE}"
+    assert calls == [([rel], False), ([rel], True)]
