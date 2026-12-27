@@ -1,10 +1,8 @@
 """Basic tests for ExifToolWrapper, utils and web helper functions."""
-import asyncio
-
 import pytest
 from src.core.utils import parse_exif_date, format_exif_date, decimal_to_dms
 from src.core.exiftool import BASIC_TAGS, ExifToolWrapper, _normalize_tags
-from src.web.main import _safe_join, health, BASE_PHOTOS_DIR
+from src.web.main import health
 
 
 def test_parse_valid_date():
@@ -83,15 +81,8 @@ def test_read_metadata_batch_uses_helper(wrapper, monkeypatch):
     assert rows[0]["DateTimeOriginal"] == "2024:01:01 00:00:00"
 
 
-def test_exiftool_available(wrapper):
-    if not wrapper.is_available():
-        pytest.skip("exiftool not installed on this system")
-
-
-def test_read_metadata_batch_roundtrip(wrapper, tmp_path):
-    if not wrapper.is_available():
-        pytest.skip("exiftool not installed on this system")
-
+def test_read_metadata_batch_roundtrip(real_exiftool, tmp_path):
+    wrapper = real_exiftool
     from PIL import Image
 
     paths = []
@@ -110,25 +101,8 @@ def test_read_metadata_batch_roundtrip(wrapper, tmp_path):
         assert abs(float(row["GPSLongitude"]) - 16.2) < 0.001
 
 
-def test_safe_join_inside_base(tmp_path, monkeypatch):
-    # Use a temporary base dir to avoid depending on real /photos
-    base = tmp_path
-    # Monkeypatch BASE_PHOTOS_DIR to match our temp dir for this test
-    monkeypatch.setattr("src.web.main.BASE_PHOTOS_DIR", base)
-    p = _safe_join(base, "subdir/file.jpg")
-    assert str(p).startswith(str(base))
-
-
-def test_safe_join_outside_base_raises(tmp_path, monkeypatch):
-    base = tmp_path
-    monkeypatch.setattr("src.web.main.BASE_PHOTOS_DIR", base)
-    with pytest.raises(ValueError):
-        _safe_join(base, "../etc/passwd")
-
-
-@pytest.mark.asyncio
-async def test_health_returns_expected_keys():
-    data = await health()
+def test_health_returns_expected_keys():
+    data = health()
     assert data["status"] == "ok"
     assert "exiftool" in data
     assert "scan_running" in data

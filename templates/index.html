@@ -36,11 +36,19 @@
     <nav class="app-nav">
       <a href="/" class="current">Editor</a>
       <a href="/gaps">Lückenfinder</a>
+      <a href="/history">Verlauf</a>
     </nav>
   </header>
 
   {% if message %}
-    <div class="message">{{ message }}</div>
+    <div class="message">
+      {{ message }}
+      {% if batch %}
+        <form method="post" action="/history/{{ batch }}/undo" class="inline-form">
+          <button type="submit" class="button-link">Rückgängig machen</button>
+        </form>
+      {% endif %}
+    </div>
   {% endif %}
 
   <main class="layout">
@@ -50,7 +58,7 @@
       <nav class="breadcrumb">
         {% for crumb in breadcrumb %}
           {% if not loop.last %}
-            <a onclick="navigate('{{ crumb.path | e }}')">{{ crumb.label }}</a>
+            <a href="/?subdir={{ crumb.path | urlencode }}">{{ crumb.label }}</a>
             <span class="sep">&#x203a;</span>
           {% else %}
             <span>{{ crumb.label }}</span>
@@ -68,7 +76,7 @@
       <!-- Up link -->
       {% if parent_subdir is not none %}
         <p class="up-link">
-          <a onclick="navigate('{{ parent_subdir | e }}')">&#x2B06; Eine Ebene hoch</a>
+          <a href="/?subdir={{ parent_subdir | urlencode }}">&#x2B06; Eine Ebene hoch</a>
         </p>
       {% endif %}
 
@@ -79,8 +87,8 @@
             {% set child_path = (subdir + '/' + d) if subdir else d %}
             <li>
               <span>&#x1F4C1;</span>
-              <a onclick="navigate('{{ child_path | e }}')">
-                {{ dir_labels.get(d, d) }}
+              <a href="/?subdir={{ child_path | urlencode }}">
+                {{ d if subdir else dir_labels.get(d, d) }}
               </a>
             </li>
           {% endfor %}
@@ -111,9 +119,8 @@
                       {% if f in checked_names %}checked{% endif %}
                       {% if not folder_writable %}disabled{% endif %} /></td>
                     <td>
-                      <button type="button"
-                        onclick="navigateSelected('{{ subdir | e }}', '{{ f | e }}')"
-                        class="link-button">{{ f }}</button>
+                      <a href="/?subdir={{ subdir | urlencode }}&amp;selected={{ f | urlencode }}"
+                        class="link-button">{{ f }}</a>
                     </td>
                   </tr>
                 {% endfor %}
@@ -167,15 +174,15 @@
                src="/thumb?subdir={{ subdir | urlencode }}&amp;file={{ preview_file | urlencode }}"
                alt="Vorschau" class="thumb" />
           <div class="rotate-buttons">
-            <button type="button" onclick="rotatePhoto('ccw')" {% if not folder_writable %}disabled{% endif %}>&#x21BA; Links drehen</button>
-            <button type="button" onclick="rotatePhoto('cw')" {% if not folder_writable %}disabled{% endif %}>&#x21BB; Rechts drehen</button>
+            <button type="button" onclick="rotatePhoto('ccw')" {% if not (folder_writable and can_rotate) %}disabled{% endif %}>&#x21BA; Links drehen</button>
+            <button type="button" onclick="rotatePhoto('cw')" {% if not (folder_writable and can_rotate) %}disabled{% endif %}>&#x21BB; Rechts drehen</button>
           </div>
           <div class="nav-buttons">
             {% if prev_file %}
-              <button type="button" onclick="navigateSelected('{{ subdir | e }}', '{{ prev_file | e }}')">&#x2039; Vorheriges</button>
+              <a class="button-link" href="/?subdir={{ subdir | urlencode }}&amp;selected={{ prev_file | urlencode }}">&#x2039; Vorheriges</a>
             {% endif %}
             {% if next_file %}
-              <button type="button" onclick="navigateSelected('{{ subdir | e }}', '{{ next_file | e }}')">Naechstes &#x203A;</button>
+              <a class="button-link" href="/?subdir={{ subdir | urlencode }}&amp;selected={{ next_file | urlencode }}">Nächstes &#x203A;</a>
             {% endif %}
           </div>
         </div>

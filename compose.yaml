@@ -31,6 +31,13 @@ services:
       - PHOTOS_DIR_1=${PHOTOS_DIR_1:-}
       - PHOTOS_DIR_2=${PHOTOS_DIR_2:-}
       - PHOTOS_DIR_3=${PHOTOS_DIR_3:-}
+      # Optionale Anzeigenamen, falls die letzten Pfadsegmente gleich lauten
+      - PHOTOS_LABEL_1=${PHOTOS_LABEL_1:-}
+      - PHOTOS_LABEL_2=${PHOTOS_LABEL_2:-}
+      - PHOTOS_LABEL_3=${PHOTOS_LABEL_3:-}
+      # Ordnernamen, die nie angezeigt, gescannt oder geaendert werden.
+      # Von Immich verwaltete Ordner (Datei .immich) sind immer gesperrt.
+      - EXCLUDE_DIRS=${EXCLUDE_DIRS:-@eaDir,#recycle}
 
     ports:
       # Host-Port → Container-Port 8000 (FastAPI)
@@ -41,7 +48,7 @@ services:
       # Jeder Host-Pfad wird als Unterordner unter /photos eingebunden.
       # PHOTOS_DIR_1 ist Pflicht; _2 und _3 sind optional.
       # Nicht gesetzte Variablen fallen auf PHOTOS_DIR_1 zurueck —
-      # das erzeugt zwar Duplikate, aber keinen Fehler.
+      # die App zeigt und scannt denselben Ordner trotzdem nur einmal.
       - ${PHOTOS_DIR_1:-/volume1/homes/Michael}:/photos/dir1:rw
       - ${PHOTOS_DIR_2:-${PHOTOS_DIR_1:-/volume1/homes/Michael}}:/photos/dir2:rw
       - ${PHOTOS_DIR_3:-${PHOTOS_DIR_1:-/volume1/homes/Michael}}:/photos/dir3:rw

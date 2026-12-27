@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from src.core.exiftool import SCAN_TAGS, ExifToolWrapper
-from src.core.gap_index import FileRow, GapIndex, folder_ancestors, root_of, utc_now
+from src.core.gap_index import FileRow, GapIndex, root_of, utc_now
+from src.core.paths import walk_photos
 from src.core.utils import IMAGE_EXTS
 from src.core.writable import is_writable_dir
 
@@ -69,18 +70,8 @@ def row_from_meta(
 
 
 def walk_images(photos_dir: Path, extensions: set[str] = IMAGE_EXTS) -> list[Path]:
-    """Return image files under photos_dir; skip hidden directories."""
-    results: list[Path] = []
-    if not photos_dir.is_dir():
-        return results
-    for dirpath, dirnames, filenames in os.walk(photos_dir):
-        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-        for name in filenames:
-            if name.startswith("."):
-                continue
-            if Path(name).suffix.lower() in extensions:
-                results.append(Path(dirpath) / name)
-    return results
+    """Return image files under photos_dir; skip hidden and blocked folders."""
+    return walk_photos(photos_dir, extensions)[0]
 
 
 def _eta_seconds(job: dict) -> int | None:
@@ -156,6 +147,27 @@ class GapScanner:
         self._cancel.set()
         return True
 
+    def refresh(self, base: Path, paths: list[Path], exiftool: ExifToolWrapper) -> None:
+        """Re-read edited files that are already in the index."""
+        base = base.resolve()
+        known = self.index.known_fingerprints()
+        rels = {
+            str(path): rel
+            for path in paths
+            if (rel := path.relative_to(base).as_posix()) in known
+        }
+        if not rels:
+            return
+        rows = []
+        for meta in exiftool.read_metadata_batch(list(rels), SCAN_TAGS):
+            path = Path(meta["SourceFile"])
+            rel = rels[str(path)]
+            stat = path.stat()
+            rows.append(
+                row_from_meta(rel, stat.st_mtime, stat.st_size, bool(known[rel][2]), meta)
+            )
+        self.index.upsert_files(rows)
+
     def _run(self, job_id: int) -> None:
         try:
             self._scan(job_id)
@@ -167,7 +179,7 @@ class GapScanner:
 
     def _scan(self, job_id: int) -> None:
         photos_dir = self.photos_dir.resolve()
-        files = walk_images(photos_dir, self.extensions)
+        files, folders = walk_photos(photos_dir, self.extensions)
         total = len(files)
         self.index.update_job(job_id, total=total)
 
@@ -248,11 +260,10 @@ class GapScanner:
         # Ensure every walked folder (even empty) is in writable_cache
         if not self._cancel.is_set() and photos_dir.is_dir():
             writable_for(photos_dir)
-            for dirpath, dirnames, _ in os.walk(photos_dir):
+            for folder in folders:
                 if self._cancel.is_set():
                     break
-                dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-                writable_for(Path(dirpath))
+                writable_for(folder)
 
         if not self._cancel.is_set():
             self.index.delete_missing(seen)

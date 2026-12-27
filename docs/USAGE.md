@@ -50,7 +50,7 @@ Rechts zeigt die **EXIF-Vorschau**:
 
 - Oben: Dateiname der aktuell ausgewählten Datei.
 - Darunter: Thumbnail der Datei.
-- Buttons **Links drehen / Rechts drehen** drehen die Datei physisch.
+- Buttons **Links drehen / Rechts drehen** drehen JPEGs verlustfrei: Nur das EXIF-Orientierungs-Tag ändert sich, Bilddaten und übrige Metadaten bleiben gleich.
 - Buttons **Vorheriges / Nächstes** wechseln zur benachbarten Datei im aktuellen Ordner.
 - EXIF-Tabelle listet die wichtigsten Metadaten (Datum, GPS, Kamera, Objektiv usw.).
 
@@ -108,8 +108,22 @@ Ablauf:
 3. Button klicken.
 4. Status-Meldung oben (grüner Kasten) bestätigt Erfolg oder zeigt einen Fehler.
 
-ExifTool legt je nach Konfiguration interne Backups an oder überschreibt Dateien
-in-place. Siehe `src/core/exiftool.py` für Details.
+Die Dateien werden direkt überschrieben. Die alten Werte stehen im **Verlauf**.
+
+### Verlauf und Rückgängig
+
+- `/history` listet jede Änderung (Datum, GPS, Drehen) mit alten und neuen Werten.
+- **Rückgängig machen** stellt den gesamten Vorgang wieder her. Dateien, die seither
+  erneut geändert wurden, werden übersprungen und genannt.
+- Die alten Werte werden gespeichert, **bevor** eine Datei geschrieben wird. Gelingt das
+  nicht, bleibt die Datei unverändert.
+- Der Verlauf liegt in `changes.sqlite` neben dem Index. Er ersetzt kein Backup der Fotos.
+
+### Gesperrte Ordner
+
+Ordner, die Immich selbst verwaltet (erkennbar an der Datei `.immich`), sind weder sichtbar
+noch änderbar. Weitere Namen lassen sich über `EXCLUDE_DIRS` sperren
+(Vorgabe: `@eaDir,#recycle`).
 
 ---
 

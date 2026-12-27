@@ -14,11 +14,13 @@
 |---|---|
 | 📁 Ordner-Browser | Start im konfigurierten `PHOTOS_DIR`, Navigation per Breadcrumb & Unterordnerliste |
 | 🖼 Thumbnail-Vorschau | Rechte Seite zeigt Vorschaubild + EXIF-Tabelle für die aktuelle Datei |
-| 🔄 Drehen & Speichern | Fotos direkt im Browser links/rechts drehen und in neuer Orientierung speichern |
+| 🔄 Drehen & Speichern | JPEGs links/rechts drehen, verlustfrei über das EXIF-Orientierungs-Tag |
 | 📅 EXIF-Datum setzen | Datum/Zeit via `datetime-local` Eingabe, automatischer EXIF-String (`YYYY:MM:DD HH:MM:SS`) |
 | 🗺 Karte & Ortssuche | OpenStreetMap-Karte, Marker per Klick verschiebbar, Ortssuche (Nominatim) mit Übernahme in Lat/Lon |
 | 📍 GPS schreiben | GPS-Koordinaten für mehrere ausgewählte Dateien in einem Rutsch setzen |
 | 🔍 Lückenfinder | `/gaps` findet Dateien und Ordner ohne EXIF, Datum, GPS oder Kamera – inkl. Read-only-Badge und CSV-Export |
+| ↩ Verlauf | `/history` zeigt alte und neue Werte jeder Änderung und macht sie rückgängig |
+| 🔒 Ordnerschutz | Von Immich verwaltete Ordner sind automatisch gesperrt, weitere per `EXCLUDE_DIRS` |
 | 🐳 Docker-optimiert | Schlankes Image auf Basis `python:3.12-slim`, ideal für NAS / Home-Server |
 
 Die frühere Desktop-GUI auf Basis Tkinter existiert weiterhin im Code, der Fokus liegt aber auf der Weboberfläche.
@@ -82,7 +84,7 @@ Details siehe [docs/USAGE.md](docs/USAGE.md).
    - Ort über das Suchfeld finden (Nominatim) oder
    - Marker in der Karte verschieben.
 5. **Auf Auswahl anwenden**: Checkboxen in der Dateiliste setzen und Änderungen schreiben.
-6. **Drehen**: Rechts in der Vorschau mit „Links drehen“ / „Rechts drehen“ die Datei physisch rotieren.
+6. **Drehen**: Rechts in der Vorschau mit „Links drehen“ / „Rechts drehen“ das JPEG verlustfrei rotieren.
 7. **Lückenfinder**: Über die Navigation zu `/gaps`, Scan starten, Filter setzen, Treffer im Editor öffnen.
 
 ---
@@ -140,7 +142,7 @@ verwenden, solange die Python-Abhängigkeiten (`tkintermapview`, `tkcalendar`, `
 
 Geplante SemVer-Versionierung:
 
-- `v0.3.0` – EXIF-Lückenfinder (aktueller Stand)
+- Unveröffentlicht: EXIF-Lückenfinder, Verlauf mit Rückgängig, Ordnerschutz (siehe [CHANGELOG](CHANGELOG.md))
 - `v0.2.0` – Dateiliste, Auswahlzähler, URL-Encoding
 - `v0.1.0` – erster öffentlicher Web-Release
 
