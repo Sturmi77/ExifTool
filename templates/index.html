@@ -1,205 +1,188 @@
-<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ExifTool GUI - Web</title>
+{% set current = "editor" %}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ breadcrumb[-1].label }} – ExifTool GUI{% endblock %}
+{% block styles %}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-  <link rel="stylesheet" href="/static/main.css" />
+{% endblock %}
+{% block scripts %}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-  <script src="/static/common.js" defer></script>
-  <script src="/static/zoom.js" defer></script>
-  <script src="/static/main.js" defer></script>
-</head>
-<body data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}" data-gap="{{ gap }}" data-immich="{{ 1 if immich else 0 }}">
-  <header class="page-header">
-    <h1>ExifTool GUI <span class="subtitle">&#x2014; <code>{{ base_dir }}</code></span></h1>
-    {% with current = "editor" %}{% include "_nav.html" %}{% endwith %}
-  </header>
+  <script src="{{ asset('common.js') }}" defer></script>
+  <script src="{{ asset('zoom.js') }}" defer></script>
+  <script src="{{ asset('main.js') }}" defer></script>
+{% endblock %}
+{% block body_attrs %}data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}" data-gap="{{ gap }}" data-immich="{{ 1 if immich else 0 }}"{% endblock %}
 
-  <div id="message" class="message" role="status" {% if not message %}hidden{% endif %}>{{ message }}</div>
+{% block side %}
+  <nav class="tree" aria-label="Ordner">
+    <h2>Ordner</h2>
+    {% for node in tree %}
+      <a href="/?subdir={{ node.path | urlencode }}" style="--depth: {{ node.depth }}" title="{{ node.label }}"
+        {% if node.path == subdir %}class="current" aria-current="true"{% endif %}>{{ icon("folder") }}<span>{{ node.label }}</span></a>
+    {% endfor %}
+  </nav>
+{% endblock %}
 
-  <main class="layout">
-    <section class="files">
-      <nav class="breadcrumb">
-        {% for crumb in breadcrumb %}
-          {% if not loop.last %}
-            <a href="/?subdir={{ crumb.path | urlencode }}">{{ crumb.label }}</a>
-            <span class="sep">&#x203a;</span>
-          {% else %}
-            <span>{{ crumb.label }}</span>
+{% block main %}
+  <main class="editor {% if not selected %}no-photo{% endif %}">
+    <section class="mid">
+      {% if message %}<p class="message message-error" role="alert">{{ message }}</p>{% endif %}
+      <header class="bar">
+        <div class="bar-title">
+          {% if breadcrumb | length > 1 %}
+          <nav class="breadcrumb" aria-label="Pfad">
+            {% for crumb in breadcrumb[:-1] %}
+              <a href="/?subdir={{ crumb.path | urlencode }}">{{ crumb.label }}</a><span class="sep">/</span>
+            {% endfor %}
+          </nav>
           {% endif %}
-        {% endfor %}
-        {% if not folder_writable %}
-          <span class="badge badge-ro" title="Schreiben deaktiviert">&#x1F512; nur lesen</span>
+          <h1>{{ breadcrumb[-1].label }}</h1>
+        </div>
+        {% if files %}
+          <span class="muted">{{ files | length }} {{ "Foto" if files | length == 1 else "Fotos" }}</span>
+          {% if folder_writable %}
+            <label class="check"><input type="checkbox" id="select-all" /> Alle auswählen</label>
+          {% endif %}
+          <button type="button" id="view-toggle">Liste</button>
         {% endif %}
-      </nav>
-
+      </header>
       {% if not folder_writable %}
-        <p class="error">Dieser Ordner ist nur lesbar – Schreiben deaktiviert.</p>
-      {% endif %}
-
-      {% if parent_subdir is not none %}
-        <p class="up-link">
-          <a href="/?subdir={{ parent_subdir | urlencode }}">&#x2B06; Eine Ebene hoch</a>
-        </p>
+        <p class="notice"><span class="badge badge-ro">{{ icon("lock") }} nur lesen</span> Schreiben deaktiviert: Fotos in diesem Ordner lassen sich nur ansehen.</p>
       {% endif %}
 
       {% if subdirs %}
-        <ul class="dir-list">
-          {% for d in subdirs %}
-            {% set child_path = (subdir + '/' + d) if subdir else d %}
-            <li>
-              <span>&#x1F4C1;</span>
-              <a href="/?subdir={{ child_path | urlencode }}">{{ d if subdir else dir_labels.get(d, d) }}</a>
-            </li>
+        <ul class="dir-list {% if files %}with-files{% endif %}">
+          {% for name, label in subdirs %}
+            <li><a href="/?subdir={{ (subdir + '/' + name if subdir else name) | urlencode }}">{{ icon("folder") }}<span>{{ label }}</span></a></li>
           {% endfor %}
         </ul>
       {% endif %}
 
       {% if files %}
-        <div class="files-header">
-          <h3>Dateien</h3>
-          <span class="file-count">({{ files|length }})</span>
-          {% if folder_writable %}
-            <label><input type="checkbox" id="select-all" /> Alle auswählen</label>
-          {% endif %}
-          <button type="button" id="view-toggle" class="button-link small" aria-pressed="false">Raster</button>
-        </div>
-        <ul id="file-list" class="file-list">
+        <ul id="file-list" class="file-list grid">
           {% for f in files %}
             <li class="file {% if f == selected %}current{% endif %}" data-name="{{ f }}">
               {% if folder_writable %}
                 <input type="checkbox" class="file-check" aria-label="{{ f }} auswählen" {% if f in checked_names %}checked{% endif %} />
               {% endif %}
-              <a class="file-link" href="/?subdir={{ subdir | urlencode }}&amp;selected={{ f | urlencode }}">
+              <a class="file-link" href="/?subdir={{ subdir | urlencode }}&amp;selected={{ f | urlencode }}" title="{{ f }}">
                 <img class="file-thumb" loading="lazy" alt="" data-src="/thumb?size=240&amp;subdir={{ subdir | urlencode }}&amp;file={{ f | urlencode }}" />
                 <span>{{ f }}</span>
               </a>
             </li>
           {% endfor %}
         </ul>
-        <p class="hint">Pfeiltasten: blättern{% if folder_writable %} · Leertaste: aus- oder abwählen · Umschalt+Klick: Bereich{% endif %}</p>
+        <p class="hint keys">Pfeiltasten: blättern{% if folder_writable %} · Leertaste: aus- oder abwählen · Umschalt+Klick: Bereich{% endif %}</p>
+      {% else %}
+        <p class="empty">{% if subdirs %}Wähle einen Ordner, um Fotos zu bearbeiten.{% else %}Keine Bilddateien in diesem Ordner.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    {% if selected %}
+    <aside class="insp" id="insp" aria-label="Angezeigtes Foto">
+      <div class="insp-scroll">
+        <div class="photo" id="photo">
+          <div id="zoom" class="zoom" title="Klick: groß ansehen, Mausrad: Zoom, Doppelklick: Zoom zurücksetzen">
+            <img id="photo-preview" alt="Vorschau" draggable="false" />
+            <p id="preview-missing" hidden>Für dieses Format gibt es keine Vorschau.</p>
+          </div>
+          <button type="button" id="zoom-reset" class="over" disabled>Zoom 100 %</button>
+          <div class="tools">
+            <button type="button" id="prev" class="over" title="Vorheriges Foto" aria-label="Vorheriges Foto">{{ icon("prev") }}</button>
+            {% if folder_writable %}<button type="button" data-rotate="ccw" class="over" title="Links drehen" aria-label="Links drehen">{{ icon("ccw") }}</button>{% endif %}
+            <button type="button" id="large" class="over" title="Groß ansehen" aria-label="Groß ansehen" aria-pressed="false">{{ icon("large") }}</button>
+            {% if folder_writable %}<button type="button" data-rotate="cw" class="over" title="Rechts drehen" aria-label="Rechts drehen">{{ icon("cw") }}</button>{% endif %}
+            <button type="button" id="next" class="over" title="Nächstes Foto" aria-label="Nächstes Foto">{{ icon("next") }}</button>
+          </div>
+        </div>
+        <div class="info">
+          <h2 id="preview-name">{{ selected }}</h2>
+          <p id="photo-facts" class="muted">&nbsp;</p>
+          <details>
+            <summary>Alle Werte</summary>
+            <table class="meta-table"><tbody id="meta"></tbody></table>
+          </details>
+        </div>
 
         {% if folder_writable %}
-        <form id="edit-form" class="edit-panel" autocomplete="off">
-          <h2>Metadaten bearbeiten</h2>
-          <span id="selected-count" class="selected-count count-empty">Keine Dateien ausgewählt</span>
-
-          <fieldset>
+        <form id="edit-form" autocomplete="off">
+          <fieldset class="sec">
             <legend>Datum</legend>
-            <div class="field-row">
-              <label for="date-mode">Aktion</label>
-              <select id="date-mode">
-                <option value="none">nicht ändern</option>
-                <option value="set">festes Datum setzen</option>
-                <option value="shift">Uhrzeit verschieben</option>
-                <option value="filename">aus Dateinamen übernehmen</option>
-              </select>
+            <button type="button" id="take-date" class="link sec-action" disabled>Vom Foto übernehmen</button>
+            <div class="seg">
+              <label title="Datum nicht ändern"><input type="radio" name="date-mode" value="none" /><span>Lassen</span></label>
+              <label title="Festes Datum setzen"><input type="radio" name="date-mode" value="set" /><span>Setzen</span></label>
+              <label title="Uhrzeit verschieben"><input type="radio" name="date-mode" value="shift" /><span>Schieben</span></label>
+              <label title="Datum aus dem Dateinamen übernehmen"><input type="radio" name="date-mode" value="filename" /><span>Aus Name</span></label>
             </div>
-            <div class="field-row" data-mode="set">
-              <label for="dt-picker">Datum &amp; Zeit</label>
-              <input type="datetime-local" id="dt-picker" step="1" />
-            </div>
-            <div class="field-row" data-mode="shift">
+            <input type="datetime-local" id="dt-picker" step="1" aria-label="Datum und Zeit" data-mode="set" />
+            <div class="shift" data-mode="shift">
               <select id="shift-sign" aria-label="Richtung">
                 <option value="1">später (+)</option>
                 <option value="-1">früher (−)</option>
               </select>
-              <label><input type="number" id="shift-days" min="0" value="0" /> Tage</label>
-              <label><input type="number" id="shift-hours" min="0" value="0" /> Std.</label>
-              <label><input type="number" id="shift-minutes" min="0" value="0" /> Min.</label>
-              <label><input type="number" id="shift-seconds" min="0" value="0" /> Sek.</label>
+              <label>Tage<input type="number" id="shift-days" min="0" value="0" /></label>
+              <label>Std.<input type="number" id="shift-hours" min="0" value="0" /></label>
+              <label>Min.<input type="number" id="shift-minutes" min="0" value="0" /></label>
+              <label>Sek.<input type="number" id="shift-seconds" min="0" value="0" /></label>
             </div>
             <p class="hint" data-mode="shift">Der Abstand zwischen den Fotos bleibt erhalten, z. B. bei falsch gestellter Kamerauhr.</p>
-            <p class="hint" data-mode="filename">Erkennt z. B. „2016-07-17 17.48.28“ oder „20160717_174828“. Fehlt die Uhrzeit, gilt 12:00.</p>
-            <label data-mode="set filename"><input type="checkbox" id="keep-date" /> Vorhandenes Datum behalten</label>
+            <p class="hint" data-mode="filename" id="name-date" role="status"></p>
+            <label class="check" data-mode="set filename"><input type="checkbox" id="keep-date" /> Vorhandenes Datum behalten</label>
           </fieldset>
 
-          <fieldset>
+          <fieldset class="sec">
             <legend>Ort</legend>
-            <div class="field-row">
-              <label for="lat">Breite</label>
-              <input type="text" inputmode="decimal" id="lat" placeholder="48.4010" size="10" />
-              <label for="lon">Länge</label>
-              <input type="text" inputmode="decimal" id="lon" placeholder="16.1680" size="10" />
-              <button type="button" id="gps-clear" class="button-link small">Leeren</button>
-            </div>
-            <div class="field-row">
-              <label for="place-select">Lieblingsort</label>
-              <select id="place-select"><option value="">wählen …</option></select>
-              <button type="button" id="place-delete" class="button-link small" disabled>Löschen</button>
-            </div>
-            <div class="field-row">
-              <label for="place-search">Ort suchen</label>
-              <input type="search" id="place-search" placeholder="Adresse, Ort, POI …" />
+            <button type="button" id="take-gps" class="link sec-action" disabled>Vom Foto übernehmen</button>
+            <div class="inline">
+              <input type="search" id="place-search" placeholder="Ort suchen oder Koordinaten" aria-label="Ort suchen oder Koordinaten eingeben" />
               <button type="button" id="place-search-btn">Suchen</button>
             </div>
+            <div id="places" class="chips" role="group" aria-label="Lieblingsorte"></div>
             <div id="map"></div>
-            <div class="field-row">
-              <label for="place-name">Position merken als</label>
-              <input type="text" id="place-name" maxlength="80" placeholder="Zuhause" />
-              <button type="button" id="place-save" class="button-link small">Merken</button>
+            <div class="inline">
+              <label class="stacked">Breite<input type="text" inputmode="decimal" id="lat" placeholder="48.4010" /></label>
+              <label class="stacked">Länge<input type="text" inputmode="decimal" id="lon" placeholder="16.1680" /></label>
+              <button type="button" id="gps-clear">Leeren</button>
             </div>
-            <label><input type="checkbox" id="keep-gps" /> Vorhandenes GPS behalten</label>
+            <div class="inline" id="place-new" hidden>
+              <input type="text" id="place-name" maxlength="80" placeholder="Als Lieblingsort merken, z. B. Zuhause" aria-label="Name des Lieblingsorts" />
+              <button type="button" id="place-save">Merken</button>
+            </div>
+            <label class="check"><input type="checkbox" id="keep-gps" /> Vorhandenen Ort behalten</label>
           </fieldset>
-
-          <div class="actions">
-            <button type="submit" id="preview-btn" disabled>Änderungen prüfen …</button>
-          </div>
         </form>
         {% endif %}
-      {% else %}
-        <p>Keine Bilddateien in diesem Ordner.{% if subdirs %} Wähle einen Unterordner.{% endif %}</p>
-      {% endif %}
-    </section>
-
-    <aside class="preview">
-      {% if selected %}
-        <h2 id="preview-name">{{ selected }}</h2>
-        <div id="zoom" class="zoom" title="Mausrad: Zoom, Ziehen: Verschieben, Doppelklick: Zurücksetzen">
-          <img id="photo-preview" alt="Vorschau" draggable="false" />
-          <p id="preview-missing" class="hint" hidden>Für dieses Format gibt es keine Vorschau.</p>
-        </div>
-        <div class="preview-buttons">
-          <button type="button" id="prev" class="button-link">&#x2039; Vorheriges</button>
-          <button type="button" id="next" class="button-link">Nächstes &#x203A;</button>
-          <button type="button" id="zoom-reset" class="button-link" disabled>Zoom 100 %</button>
-          {% if folder_writable %}
-            <button type="button" data-rotate="ccw">&#x21BA; Links drehen</button>
-            <button type="button" data-rotate="cw">&#x21BB; Rechts drehen</button>
-          {% endif %}
-        </div>
+      </div>
+      <footer class="insp-foot">
+        <button type="button" id="sheet-toggle" aria-expanded="false">{{ "Bearbeiten" if folder_writable else "Ansehen" }}</button>
         {% if folder_writable %}
-          <div class="preview-buttons">
-            <button type="button" id="take-gps" class="button-link" disabled>Ort in Eingabe übernehmen</button>
-            <button type="button" id="take-date" class="button-link" disabled>Datum in Eingabe übernehmen</button>
-          </div>
+          <span id="selected-count" role="status">Nichts ausgewählt</span>
+          <button type="submit" form="edit-form" id="preview-btn" class="primary" disabled>Änderungen prüfen</button>
         {% endif %}
-        <table class="meta-table"><tbody id="meta"></tbody></table>
-      {% else %}
-        <h2>Vorschau</h2>
-        <p>Keine Datei ausgewählt.</p>
-      {% endif %}
+      </footer>
     </aside>
+    {% endif %}
   </main>
+{% endblock %}
 
+{% block after %}
+  <div id="message" class="message toast" role="status" hidden></div>
   <dialog id="review" class="review">
     <h2>Änderungen prüfen</h2>
     <p id="review-summary"></p>
-    <div class="file-table-scroll">
-      <table class="file-table">
+    <div class="table-scroll">
+      <table class="table">
         <thead><tr><th>Datei</th><th>Datum vorher</th><th>Datum nachher</th><th>Ort vorher</th><th>Ort nachher</th><th>Hinweis</th></tr></thead>
         <tbody id="review-rows"></tbody>
       </table>
     </div>
     <progress id="review-progress" hidden></progress>
     <div class="actions">
-      <button type="button" id="review-apply">Schreiben</button>
-      <button type="button" id="review-cancel" class="button-link">Abbrechen</button>
+      <button type="button" id="review-cancel">Abbrechen</button>
+      <button type="button" id="review-apply" class="primary">Schreiben</button>
     </div>
   </dialog>
-</body>
-</html>
+{% endblock %}

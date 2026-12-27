@@ -31,27 +31,29 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
 
 ## 1. Ordner & Dateien
 
-Links befindet sich der Ordner-Browser:
-
-| Element | Beschreibung |
+| Bereich | Inhalt |
 |---|---|
-| Breadcrumb | Zeigt den aktuellen Pfad relativ zu `PHOTOS_DIR`, Klick auf Elemente navigiert nach oben. |
-| Unterordnerliste | Klick auf einen Ordner springt in diesen Ordner. |
-| Dateiliste | Alle unterstützten Bilddateien im aktuellen Ordner. |
+| Links | Navigation und Ordnerbaum, aufgeklappt bis zum aktuellen Ordner |
+| Mitte | Unterordner und Fotos des aktuellen Ordners |
+| Rechts | Angezeigtes Foto, darunter Datum und Ort |
 
-- Klick auf eine Datei zeigt rechts die Vorschau. Auswahl und Eingaben bleiben dabei erhalten.
-- Checkboxen bestimmen, welche Dateien geändert werden. **Umschalt+Klick** wählt einen Bereich.
-- **Raster / Liste** wechselt zwischen Miniaturen und Dateinamen.
-- Tastatur: Pfeiltasten blättern, die Leertaste wählt die angezeigte Datei aus oder ab.
+- Klick auf ein Foto zeigt es rechts an. Auswahl und Eingaben bleiben dabei erhalten.
+- Der Kreis bzw. Haken am Foto bestimmt, welche Fotos geändert werden. **Umschalt+Klick** wählt einen Bereich.
+- **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
+- Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
+- Hell oder dunkel richtet sich nach der Einstellung des Geräts.
+- Auf dem Handy liegt die Navigation unten. Tippen auf ein Foto öffnet Foto und Eingaben, **Zurück** führt zum Raster.
 
 ---
 
 ## 2. Vorschau
 
+- Klick auf das Foto oder der Rahmen-Knopf öffnet die **Großansicht**, **Escape** schließt sie.
 - **Mausrad** zoomt bis 800 % zur Mausposition, **Ziehen** verschiebt, **Doppelklick** setzt zurück.
-- **Links / Rechts drehen** dreht JPEGs verlustfrei: Nur das EXIF-Orientierungs-Tag ändert
+- Die Pfeile mit Bogen drehen JPEGs verlustfrei: Nur das EXIF-Orientierungs-Tag ändert
   sich, Bilddaten und übrige Metadaten bleiben gleich.
-- **Ort / Datum in Eingabe übernehmen** kopiert die Werte des angezeigten Fotos in das Formular.
+- **Alle Werte** klappt die Metadaten des angezeigten Fotos auf.
+- **Vom Foto übernehmen** kopiert Datum bzw. Ort des angezeigten Fotos in die Eingabe.
 
 ---
 
@@ -59,20 +61,21 @@ Links befindet sich der Ordner-Browser:
 
 | Aktion | Wirkung |
 |---|---|
-| festes Datum setzen | Alle ausgewählten Fotos erhalten dieselbe Zeit. |
-| Uhrzeit verschieben | Jede Aufnahmezeit wird um denselben Betrag verschoben, z. B. bei falscher Kamerauhr. |
-| aus Dateinamen übernehmen | Liest Datum und Uhrzeit aus Namen wie `2016-07-17 17.48.28.jpg`. Ohne Uhrzeit gilt 12:00. |
+| Setzen | Alle ausgewählten Fotos erhalten dieselbe Zeit. |
+| Schieben | Jede Aufnahmezeit wird um denselben Betrag verschoben, z. B. bei falscher Kamerauhr. |
+| Aus Name | Liest Datum und Uhrzeit aus Namen wie `2016-07-17 17.48.28.jpg`. Ohne Uhrzeit gilt 12:00. |
 
 **Vorhandenes Datum behalten** ändert nur Fotos ohne Aufnahmedatum und ist beim Dateinamen
-vorausgewählt. Geschrieben werden `DateTimeOriginal`, `CreateDate` und `ModifyDate`.
+vorausgewählt. Bei **Aus Name** steht darunter, welches Datum das angezeigte Foto bekäme. Geschrieben werden `DateTimeOriginal`, `CreateDate` und `ModifyDate`.
 
 ---
 
 ## 4. Ort ändern
 
-- Breite und Länge als Dezimalgrad eingeben, in die Karte klicken oder einen Ort suchen
-  (OpenStreetMap Nominatim, es gelten dessen Nutzungsbedingungen).
-- **Lieblingsorte** werden auf dem Server gespeichert und gelten für alle Geräte.
+- In die Karte klicken, Breite und Länge eingeben oder einen Ort suchen. Das Suchfeld nimmt auch
+  Koordinaten wie `48.2, 16.3` (Suche über OpenStreetMap Nominatim, es gelten dessen Nutzungsbedingungen).
+- **Lieblingsorte** stehen als Knöpfe unter der Suche. Sobald eine Position gesetzt ist, lässt sie sich
+  mit einem Namen speichern. Sie werden auf dem Server gespeichert und gelten für alle Geräte.
 - Der rote Kreis zeigt die Position des angezeigten Fotos.
 - **Vorhandenes GPS behalten** ändert nur Fotos ohne Position.
 
@@ -81,7 +84,7 @@ vorausgewählt. Geschrieben werden `DateTimeOriginal`, `CreateDate` und `ModifyD
 ## 5. Änderungen prüfen und schreiben
 
 1. Dateien auswählen und Datum oder Ort eingeben.
-2. **Änderungen prüfen …** zeigt für jede Datei alte und neue Werte. Bis hier wird nichts geschrieben.
+2. **Änderungen prüfen** zeigt für jede Datei alte und neue Werte. Bis hier wird nichts geschrieben.
 3. **Schreiben** übernimmt die Änderungen, danach ist **Rückgängig machen** direkt verfügbar.
 
 Die Dateien werden direkt überschrieben. Die alten Werte stehen im **Verlauf**.
