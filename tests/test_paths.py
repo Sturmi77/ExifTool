@@ -65,3 +65,27 @@ def test_same_folder_mounted_twice_appears_once(base):
     except OSError:
         pytest.skip("Symlinks nicht erlaubt")
     assert [p.name for p in paths.visible_subdirs(base, base)] == ["dir1"]
+
+
+def link(path, target, **kwargs):
+    try:
+        path.symlink_to(target, **kwargs)
+    except OSError:
+        pytest.skip("Symlinks nicht erlaubt")
+
+
+def test_real_folder_wins_over_symlink_sorted_first(base):
+    link(base / "a-alias", base / "dir1", target_is_directory=True)
+    assert [p.name for p in paths.visible_subdirs(base, base)] == ["dir1"]
+    assert sorted(f.name for f in paths.walk_photos(base, {".jpg"})[0]) == ["a.jpg", "d.jpg"]
+
+
+def test_walk_follows_file_links_only_within_allowed_folders(base):
+    folder = base / "dir1" / "import"
+    (base.parent / "geheim.jpg").touch()
+    link(folder / "raus.jpg", base.parent / "geheim.jpg")
+    link(folder / "immich.jpg", base / "dir1" / "library" / "2024" / "b.jpg")
+    link(folder / "kaputt.jpg", base / "fehlt.jpg")
+    link(folder / "erlaubt.jpg", base / "dir1" / "Fotos" / "d.jpg")
+    files, _ = paths.walk_photos(folder, {".jpg"}, base)
+    assert sorted(f.name for f in files) == ["a.jpg", "erlaubt.jpg"]

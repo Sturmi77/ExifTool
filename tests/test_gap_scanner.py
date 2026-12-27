@@ -1,4 +1,5 @@
 """Tests for the gap scanner (ExifTool mocked)."""
+import threading
 from pathlib import Path
 
 from PIL import Image
@@ -151,4 +152,62 @@ def test_refresh_updates_only_known_files(tmp_path):
     rows = {r["relpath"]: r for r in index.iter_files(GapQuery())}
     assert list(rows) == ["dir1/a.jpg"]
     assert rows["dir1/a.jpg"]["has_date"] == 1
+    index.close()
+
+
+DATED = {"DateTimeOriginal": "2024:01:01 00:00:00"}
+
+
+def _has_date(index):
+    return {r["relpath"]: r["has_date"] for r in index.iter_files(GapQuery())}
+
+
+def test_concurrent_refreshes_keep_the_newest_values(tmp_path):
+    photos = (tmp_path / "photos").resolve()
+    path = photos / "dir1" / "a.jpg"
+    _jpg(path)
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    scanner = GapScanner(index, FakeExif(), photos, writable_fn=lambda p: True)
+    scanner._scan(index.create_job())
+    reading, go_on = threading.Event(), threading.Event()
+
+    class Slow(FakeExif):
+        def read_metadata_batch(self, paths, tags=None):
+            rows = super().read_metadata_batch(paths, tags)
+            reading.set()
+            go_on.wait(5)
+            return rows
+
+    first = threading.Thread(target=scanner.refresh, args=(photos, [path], Slow()))
+    first.start()
+    assert reading.wait(5)
+    second = threading.Thread(
+        target=scanner.refresh, args=(photos, [path], FakeExif({str(path): DATED}))
+    )
+    second.start()
+    second.join(0.2)
+    go_on.set()
+    first.join(5)
+    second.join(5)
+    assert _has_date(index) == {"dir1/a.jpg": 1}
+    index.close()
+
+
+def test_edit_during_scan_is_not_overwritten(tmp_path):
+    photos = (tmp_path / "photos").resolve()
+    path = photos / "dir1" / "a.jpg"
+    _jpg(path)
+    index = GapIndex(tmp_path / "gaps.sqlite")
+
+    class EditedWhileReading(FakeExif):
+        def read_metadata_batch(self, paths, tags=None):
+            rows = super().read_metadata_batch(paths, tags)
+            if len(self.calls) == 1:
+                self.by_path[str(path)] = DATED
+                scanner.refresh(photos, [path], FakeExif(self.by_path))
+            return rows
+
+    scanner = GapScanner(index, EditedWhileReading(), photos, writable_fn=lambda p: True)
+    scanner._scan(index.create_job())
+    assert _has_date(index) == {"dir1/a.jpg": 1}
     index.close()

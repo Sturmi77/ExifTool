@@ -111,6 +111,10 @@ class GapScanner:
         self.batch_size = batch_size
         self.writable_fn = writable_fn
         self._lock = threading.Lock()
+        # Lesen und Eintragen gehören zusammen, sonst überholt ein alter Stand
+        # den neuen. mtime und Größe verraten eine Änderung nicht immer.
+        self._refresh_lock = threading.Lock()
+        self._edited: set[str] = set()
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
         self._job_id: int | None = None
@@ -130,6 +134,8 @@ class GapScanner:
             if self.is_running():
                 raise ScanInProgress("Ein Scan läuft bereits.")
             self._cancel.clear()
+            with self._refresh_lock:
+                self._edited.clear()
             job_id = self.index.create_job()
             self._job_id = job_id
             self._thread = threading.Thread(
@@ -150,23 +156,33 @@ class GapScanner:
     def refresh(self, base: Path, paths: list[Path], exiftool: ExifToolWrapper) -> None:
         """Re-read edited files that are already in the index."""
         base = base.resolve()
-        known = self.index.known_fingerprints()
-        rels = {
-            str(path): rel
-            for path in paths
-            if (rel := path.relative_to(base).as_posix()) in known
-        }
-        if not rels:
-            return
+        rels = {str(path): path.relative_to(base).as_posix() for path in paths}
+        with self._refresh_lock:
+            self._edited.update(rels.values())
+            known = self.index.known_fingerprints()
+            writable = {
+                path: bool(known[rel][2]) for path, rel in rels.items() if rel in known
+            }
+            self.index.upsert_files(self._read_rows(rels, writable, exiftool))
+
+    @staticmethod
+    def _read_rows(
+        rels: dict[str, str], writable: dict[str, bool], exiftool: ExifToolWrapper
+    ) -> list[FileRow]:
+        """Read the files in *writable* (path -> flag) as they are right now."""
+        if not writable:
+            return []
         rows = []
-        for meta in exiftool.read_metadata_batch(list(rels), SCAN_TAGS):
-            path = Path(meta["SourceFile"])
-            rel = rels[str(path)]
-            stat = path.stat()
+        for meta in exiftool.read_metadata_batch(list(writable), SCAN_TAGS):
+            path = str(Path(meta["SourceFile"]))
+            try:
+                stat = os.stat(path)
+            except OSError:
+                continue  # inzwischen gelöscht
             rows.append(
-                row_from_meta(rel, stat.st_mtime, stat.st_size, bool(known[rel][2]), meta)
+                row_from_meta(rels[path], stat.st_mtime, stat.st_size, writable[path], meta)
             )
-        self.index.upsert_files(rows)
+        return rows
 
     def _run(self, job_id: int) -> None:
         try:
@@ -218,7 +234,20 @@ class GapScanner:
             for abs_path, relpath, mtime, size, writable in batch:
                 meta = by_src.get(str(abs_path.resolve()), {})
                 rows.append(row_from_meta(relpath, mtime, size, writable, meta))
-            self.index.upsert_files(rows)
+            with self._refresh_lock:
+                # Während des Lesens bearbeitet: diese Dateien noch einmal lesen.
+                edited = {
+                    str(item[0]): item for item in batch if item[1] in self._edited
+                }
+                fresh = self._read_rows(
+                    {path: item[1] for path, item in edited.items()},
+                    {path: item[4] for path, item in edited.items()},
+                    self.exiftool,
+                )
+                done_again = {row.relpath for row in fresh}
+                self.index.upsert_files(
+                    [row for row in rows if row.relpath not in done_again] + fresh
+                )
 
         for abs_path in files:
             if self._cancel.is_set():

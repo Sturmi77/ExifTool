@@ -59,6 +59,8 @@ class FakeExifTool:
             values = {}
             if date:
                 values["ExifIFD:DateTimeOriginal"] = date
+                values["ExifIFD:CreateDate"] = date
+                values["IFD0:ModifyDate"] = date
             if lat:
                 values["GPS:GPSLatitude"] = float(lat)
             if lon:

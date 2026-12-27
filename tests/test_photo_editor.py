@@ -165,6 +165,21 @@ def test_keep_gps_and_identical_values_are_not_written(tmp_path, log, fake_exift
     assert log.list_batches()[1] == 0
 
 
+@pytest.mark.parametrize("stored", [
+    {"ExifIFD:CreateDate": NEW},
+    {"ExifIFD:DateTimeOriginal": NEW},
+    {"ExifIFD:DateTimeOriginal": NEW, "ExifIFD:CreateDate": OLD, "IFD0:ModifyDate": NEW},
+    {"ExifIFD:DateTimeOriginal": NEW, "ExifIFD:CreateDate": NEW, "IFD0:ModifyDate": OLD},
+])
+def test_same_date_still_repairs_other_date_tags(tmp_path, log, fake_exiftool, stored):
+    base, (path,) = photos(tmp_path, "a.jpg")
+    fake_exiftool.data[str(path)] = dict(stored)
+    editor = PhotoEditor(fake_exiftool, log)
+    assert editor.apply(base, [path], SET_NEW).changed == 1
+    assert set(fake_exiftool.data[str(path)].values()) == {NEW}
+    assert plan_one(fake_exiftool, log, path, SET_NEW).notes == ["Datum stimmt bereits"]
+
+
 def test_portions_form_one_change_and_undo_in_portions(tmp_path, log, fake_exiftool):
     base, files = photos(tmp_path, *(f"{i}.jpg" for i in range(5)))
     editor = PhotoEditor(fake_exiftool, log)
@@ -191,7 +206,9 @@ ALL_TAGS = [
 ]
 
 
-@pytest.mark.parametrize("name", ["a.jpg", "Ä & b+c #1 100%.jpg", "a.png"])
+@pytest.mark.parametrize("name", [
+    "a.jpg", "Ä & b+c #1 100%.jpg", "a.png", "a.webp", "a.gif", "a.avif",
+])
 @pytest.mark.parametrize("prefilled", [False, True])
 def test_real_apply_and_undo(tmp_path, log, real_exiftool, name, prefilled):
     base, (path,) = photos(tmp_path, name)
@@ -211,6 +228,9 @@ def test_real_apply_and_undo(tmp_path, log, real_exiftool, name, prefilled):
     written = real_exiftool.read_metadata(str(path))
     assert written["DateTimeOriginal"] == NEW
     assert abs(written["GPSLatitude"] - 48.401) < 1e-4
+
+    again = editor.plan([path], Change("set", SET_NEW.date))[0]
+    assert again.notes == ["Datum stimmt bereits"]
 
     undone = editor.undo(base, result.batch_id)
     assert undone.skipped == []

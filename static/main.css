@@ -622,3 +622,7 @@ button:disabled {
   display: block;
   margin: 0.4rem 0;
 }
+
+#meta.loading {
+  opacity: 0.4;
+}

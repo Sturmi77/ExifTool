@@ -15,7 +15,7 @@ from src.core.writable import is_writable_dir
 
 DATE_TAGS = ["DateTimeOriginal", "CreateDate", "ModifyDate"]
 GPS_TAGS = ["GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef"]
-PLAN_TAGS = ["DateTimeOriginal", "CreateDate", "GPSLatitude", "GPSLongitude"]
+PLAN_TAGS = [*DATE_TAGS, "GPSLatitude", "GPSLongitude"]
 DATE_ACTIONS = {
     "set": "Datum gesetzt",
     "shift": "Datum verschoben",
@@ -140,13 +140,8 @@ class PhotoEditor:
     def _plan_file(path: Path, row: dict | None, change: Change) -> PlanItem:
         if row is None:
             return PlanItem(path, None, None, None, None, ["Metadaten nicht lesbar"])
-        old_date = next(
-            (
-                date for tag in ("DateTimeOriginal", "CreateDate")
-                if (date := parse_exif_date(str(row.get(tag, ""))[:19]))
-            ),
-            None,
-        )
+        dates = {tag: parse_exif_date(str(row.get(tag, ""))[:19]) for tag in DATE_TAGS}
+        old_date = dates["DateTimeOriginal"] or dates["CreateDate"]
         try:
             old_gps = (float(row["GPSLatitude"]), float(row["GPSLongitude"]))
         except (KeyError, TypeError, ValueError):
@@ -173,8 +168,12 @@ class PhotoEditor:
             else:
                 item.notes.append("kein Datum im Dateinamen")
         if item.new_date is not None and item.new_date == old_date:
-            item.new_date = None
-            item.notes.append("Datum stimmt bereits")
+            # Geschrieben werden alle Felder, also müssen auch alle stimmen.
+            if all(date == old_date for date in dates.values()):
+                item.new_date = None
+                item.notes.append("Datum stimmt bereits")
+            else:
+                item.notes.append("übrige Datumsfelder werden angeglichen")
 
         if change.gps:
             if change.keep_gps and old_gps:
