@@ -13,14 +13,10 @@
   <script src="/static/zoom.js" defer></script>
   <script src="/static/main.js" defer></script>
 </head>
-<body data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}">
+<body data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}" data-gap="{{ gap }}" data-immich="{{ 1 if immich else 0 }}">
   <header class="page-header">
     <h1>ExifTool GUI <span class="subtitle">&#x2014; <code>{{ base_dir }}</code></span></h1>
-    <nav class="app-nav">
-      <a href="/" class="current">Editor</a>
-      <a href="/gaps">Lückenfinder</a>
-      <a href="/history">Verlauf</a>
-    </nav>
+    {% with current = "editor" %}{% include "_nav.html" %}{% endwith %}
   </header>
 
   <div id="message" class="message" role="status" {% if not message %}hidden{% endif %}>{{ message }}</div>

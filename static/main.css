@@ -578,3 +578,47 @@ button:disabled {
   width: 100%;
   margin-top: 0.5rem;
 }
+
+/* ── Anmeldung und Import ──────────────────────────────────────────────────── */
+.logout {
+  display: inline;
+}
+
+.login {
+  max-width: 320px;
+  margin: 15vh auto 0;
+  padding: 1.5rem;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.login form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.login input {
+  padding: 0.5rem;
+  font-size: 1rem;
+}
+
+.import {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 1.5rem 1.5rem;
+}
+
+.import h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.import progress {
+  width: 100%;
+}
+
+.import label {
+  display: block;
+  margin: 0.4rem 0;
+}

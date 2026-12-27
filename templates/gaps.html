@@ -10,16 +10,13 @@
 <body>
   <header class="page-header">
     <h1>ExifTool GUI <span class="subtitle">&#x2014; Lückenfinder</span></h1>
-    <nav class="app-nav">
-      <a href="/">Editor</a>
-      <a href="/gaps" class="current">Lückenfinder</a>
-      <a href="/history">Verlauf</a>
-    </nav>
+    {% with current = "gaps" %}{% include "_nav.html" %}{% endwith %}
   </header>
 
   <section class="scan-bar">
     <button type="button" id="scan-start">Scan starten</button>
     <button type="button" id="scan-cancel" disabled>Abbrechen</button>
+    {% if scan_time() %}<span class="hint">täglich um {{ scan_time() }} Uhr</span>{% endif %}
     <div class="scan-progress">
       <progress id="scan-progress" max="{{ job.total or 1 }}" value="{{ job.done or 0 }}"></progress>
       <span id="scan-label">

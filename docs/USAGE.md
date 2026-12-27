@@ -136,7 +136,7 @@ noch änderbar. Weitere Namen lassen sich über `EXCLUDE_DIRS` sperren
 
 ### Read-only
 
-Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Auswahl deaktiviert, sobald der Ordner nur lesbar ist. `/apply` und `/rotate` lehnen solche Ordner ab.
+Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Auswahl deaktiviert, sobald der Ordner nur lesbar ist. `/api/apply` und `/rotate` lehnen solche Ordner ab.
 
 ---
 
@@ -153,3 +153,80 @@ python src/main.py
 
 Voraussetzung: Die in `requirements.txt` aufgeführten Desktop-Pakete
 (`tkintermapview`, `tkcalendar`, `geopy`) sind installiert.
+
+### Täglicher Scan
+
+`SCAN_TIME=01:30` startet den Scan jeden Tag zu dieser Uhrzeit (Zeitzone über `TZ`).
+Läuft gerade ein Scan, entfällt der Termin.
+
+---
+
+## 7. Immich
+
+Alle Funktionen sind optional und brauchen `IMMICH_URL` und `IMMICH_API_KEY`. Lege dafür in
+Immich einen eigenen API-Key mit den Rechten `asset.read`, `asset.upload` und `job.create` an.
+Vorausgesetzt wird Immich ab 3.2. Übergebene Fotos gehören dem Benutzer, der den Key angelegt hat.
+
+### Import
+
+`IMPORT_DIR=dir1` schaltet die Seite **Import** frei:
+
+1. **Import-Ordner prüfen** liest neue und geänderte Dateien und vergleicht ihre Prüfsumme mit
+   Immich. Es wird nichts übertragen.
+2. **Lücken schließen**: Die Links öffnen den Editor mit den Fotos ohne Datum bzw. GPS vorausgewählt.
+3. **Prüfen und übergeben** lädt neue Dateien hoch. Fotos ohne Datum bleiben ohne Haken zurück.
+
+- Bereits vorhandene Dateien werden nicht noch einmal übertragen.
+- Wurde eine Datei nach der Übergabe geändert, würde ein erneutes Hochladen ein zweites Foto
+  anlegen. Solche Dateien werden nur mit eigenem Haken übergeben.
+- Die Dateien im Import-Ordner werden nie gelöscht.
+- Live Photos und XMP-Begleitdateien werden nicht zusammengeführt. Dafür weiterhin `immich-go` verwenden.
+
+### Externe Bibliothek
+
+Schreiben ändert das Dateidatum nicht, deshalb übersieht der Bibliotheks-Scan von Immich die
+Änderung. Mit `IMMICH_PATH_MAP` stößt die App das Neueinlesen selbst an:
+
+```
+IMMICH_PATH_MAP=dir2=/mnt/photo/Fotos
+```
+
+Links steht der Ordner in dieser App, rechts derselbe Ordner **im Immich-Container**. Der API-Key
+muss dem Besitzer der Bibliothek gehören. Fotos, die in Immich hochgeladen wurden, sind eigene
+Kopien und ändern sich dadurch nicht.
+
+---
+
+## 8. Anmeldung und Dashboard
+
+Ohne `AUTH_PASSWORD_HASH` ist die App für jeden erreichbar, der den Port erreicht. Den Wert erzeugt:
+
+```bash
+docker compose run --rm exiftool-gui python -m src.web.auth
+```
+
+- Eine Anmeldung gilt 30 Tage. Ein neues Passwort beendet alle Sitzungen.
+- Nach fünf Fehlversuchen ist die Adresse 15 Minuten gesperrt. Hinter einem Reverse Proxy teilen
+  sich alle Geräte eine Adresse.
+- `/health` bleibt ohne Anmeldung erreichbar.
+
+`/api/summary` liefert `photos`, `missing_date`, `missing_gps`, `last_scan` und bei eingerichtetem
+Import `import_open`. Bei aktiver Anmeldung ist dafür `API_TOKEN` nötig. Beispiel für Homepage:
+
+```yaml
+widget:
+  type: customapi
+  url: http://<ip>:6080/api/summary
+  headers:
+    Authorization: Bearer {{HOMEPAGE_VAR_EXIFTOOL_TOKEN}}
+  mappings:
+    - field: missing_date
+      label: Ohne Datum
+      format: number
+    - field: missing_gps
+      label: Ohne GPS
+      format: number
+    - field: import_open
+      label: Import offen
+      format: number
+```

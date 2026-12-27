@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Import-Ansicht (`/import`): Import-Ordner prüfen, Lücken im Editor schließen und neue Dateien an Immich übergeben.
+- Immich liest geänderte Fotos einer externen Bibliothek nach dem Schreiben, Drehen und Rückgängigmachen neu ein.
+- Täglicher Lückenscan über `SCAN_TIME`.
+- `/api/summary` mit Zählern für ein Dashboard, auf Wunsch mit `API_TOKEN`.
+- Optionale Anmeldung mit Passwort über `AUTH_PASSWORD_HASH`.
 - Datum aus dem Dateinamen übernehmen (z. B. `2016-07-17 17.48.28.jpg`, `IMG_20240815_123001.jpg`).
 - Uhrzeit verschieben: Der Abstand zwischen den Fotos bleibt erhalten.
 - Vorhandenes Datum bzw. GPS wahlweise behalten.
@@ -22,6 +27,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Schreibende Anfragen von fremden Webseiten werden abgelehnt.
 - Der Editor lädt beim Blättern, Drehen und Schreiben nicht mehr neu; Auswahl und Eingaben bleiben erhalten.
 - GPS wird nur noch als vollständiges Paar aus Breite und Länge geschrieben.
 - `/apply` und `/history/{id}/undo` sind durch `/api/apply` und `/api/undo/{id}` ersetzt.

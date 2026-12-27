@@ -38,6 +38,15 @@ services:
       # Ordnernamen, die nie angezeigt, gescannt oder geaendert werden.
       # Von Immich verwaltete Ordner (Datei .immich) sind immer gesperrt.
       - EXCLUDE_DIRS=${EXCLUDE_DIRS:-@eaDir,#recycle}
+      # Optional, siehe .env.example und docs/USAGE.md
+      - TZ=${TZ:-Europe/Vienna}
+      - AUTH_PASSWORD_HASH=${AUTH_PASSWORD_HASH:-}
+      - API_TOKEN=${API_TOKEN:-}
+      - SCAN_TIME=${SCAN_TIME:-}
+      - IMMICH_URL=${IMMICH_URL:-}
+      - IMMICH_API_KEY=${IMMICH_API_KEY:-}
+      - IMMICH_PATH_MAP=${IMMICH_PATH_MAP:-}
+      - IMPORT_DIR=${IMPORT_DIR:-}
 
     ports:
       # Host-Port → Container-Port 8000 (FastAPI)

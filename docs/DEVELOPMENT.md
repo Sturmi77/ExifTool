@@ -64,11 +64,15 @@ PHOTOS_DIR=/pfad/zu/deinen/fotos \
 src/
 ├── web/
 │   ├── main.py          # FastAPI-App, Editor-Routing & Templating
+│   ├── auth.py          # Anmeldung, Schutz vor fremden Seiten
 │   └── gaps.py          # Lückenfinder: HTML, JSON, CSV, Scan-API
 └── core/
     ├── exiftool.py      # Persistenter PyExifTool-Wrapper (stay_open)
     ├── photo_editor.py  # Schreiben mit Protokoll, Drehen, Rückgängig
     ├── filename_date.py # Datum aus Dateinamen
+    ├── immich.py        # Immich-API, Bibliothek neu einlesen
+    ├── photo_import.py  # Import prüfen und übergeben
+    ├── nightly.py       # Täglicher Scan
     ├── places.py        # Lieblingsorte (JSON)
     ├── change_log.py    # SQLite-Protokoll der alten und neuen Werte
     ├── paths.py         # Pfadprüfung, gesperrte Ordner, doppelte Mounts

@@ -14,6 +14,10 @@ async function api(url, options = {}) {
   } catch {
     throw new Error("Server nicht erreichbar.");
   }
+  if (response.status === 401) {
+    const here = window.location.pathname + window.location.search;
+    window.location.href = `/login?${new URLSearchParams({ next: here })}`;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = Array.isArray(data.detail) ? "Ungültige Eingabe." : data.detail;
