@@ -43,6 +43,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- Reagiert ExifTool beim Lesen nicht oder stürzt es ab, bricht der Vorgang mit einer Meldung ab und ExifTool startet neu, statt die App zu blockieren.
 - „Datum stimmt bereits“ gilt nur noch, wenn alle geschriebenen Datumsfelder übereinstimmen.
 - Beim Blättern lassen sich Ort und Datum des vorigen Fotos nicht mehr versehentlich übernehmen.
 - Gleichzeitige Änderungen oder ein laufender Scan hinterlassen keine alten Werte im Lückenfinder.

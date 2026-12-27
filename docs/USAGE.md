@@ -42,7 +42,7 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
 - **Ohne Datum** und **Ohne Ort** zeigen nur Fotos mit dieser Lücke, dahinter steht die Anzahl. Ausgeblendete
   Fotos werden abgewählt. Nach dem Schreiben verschwinden erledigte Fotos aus der gefilterten Ansicht.
 - Für die Markierungen braucht es keinen Scan. Noch nicht gescannte Fotos werden beim Öffnen gelesen,
-  das dauert bei großen Ordnern etwas.
+  das dauert bei großen Ordnern etwas. Scheitert das bei einzelnen, liest **Erneut versuchen** nur diese nach.
 - **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
 - Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
 - Hell oder dunkel richtet sich nach der Einstellung des Geräts.

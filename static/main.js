@@ -5,6 +5,7 @@ const subdir = document.body.dataset.subdir;
 const writable = document.body.dataset.writable === "1";
 const items = [...document.querySelectorAll("#file-list .file")];
 const checks = items.map((item) => item.querySelector(".file-check"));
+const itemByName = new Map(items.map((item) => [item.dataset.name, item]));
 const APPLY_PORTION = 25;
 const PREVIEW_PORTION = 200;
 const GAP_PORTION = 50;
@@ -202,45 +203,77 @@ function updateSteps() {
 }
 
 // ── Lücken ─────────────────────────────────────────────────────────────────
-// Portionen, damit große Ordner die übrigen Abfragen nicht aufhalten.
+// Portionen, damit große Ordner die übrigen Abfragen nicht aufhalten. Eine
+// gescheiterte Portion wird wiederholt und dann übersprungen.
 async function loadGaps(names = items.map((item) => item.dataset.name)) {
   const request = ++gapRequest;
+  // Eine neuere Abfrage nach dem Schreiben hat Vorrang.
+  const store = (name, gap) => {
+    if (gaps.get(name).request === request) gaps.set(name, { ...gap, request });
+  };
   names.forEach((name) => gaps.set(name, { ...gaps.get(name), request }));
-  let failure = "";
-  try {
-    for (const files of portions(names, GAP_PORTION)) {
-      for (const { name, date, gps } of (await api("/api/gaps", { body: { subdir, files } })).items) {
-        // Eine neuere Abfrage nach dem Schreiben hat Vorrang.
-        if (gaps.get(name).request === request) gaps.set(name, { date, gps, request });
+  let done = 0;
+  let failures = 0;
+  for (const files of portions(names, GAP_PORTION)) {
+    const found = new Map();
+    // Nach drei Ausfällen in Folge ist der Server weg, nicht nur eine Datei.
+    if (failures < 3) {
+      try {
+        (await fetchGaps(files)).forEach((gap) => found.set(gap.name, gap));
+        failures = 0;
+      } catch {
+        failures++;
       }
-      renderFlags();
     }
-  } catch (error) {
-    failure = `Lücken nicht lesbar: ${error.message}`;
+    files.forEach((name) => {
+      const gap = found.get(name);
+      store(name, gap ? { date: gap.date, gps: gap.gps } : { failed: true });
+    });
+    renderFlags(files);
+    done += files.length;
+    if (names.length > GAP_PORTION) renderNote(`${done} von ${names.length} gelesen …`);
   }
-  if (failure) filter = "";
-  renderFilters(failure);
+  if (items.every((item) => gaps.get(item.dataset.name).failed)) filter = "";
+  renderFilters();
   applyFilter();
 }
 
-function renderFlags() {
-  items.forEach((item) => {
-    const gap = gaps.get(item.dataset.name);
-    item.querySelector(".flags").replaceChildren(...Object.entries(GAPS)
-      .filter(([key]) => gap?.[key])
+async function fetchGaps(files) {
+  const request = () => api("/api/gaps", { body: { subdir, files }, signal: AbortSignal.timeout(120000) });
+  try {
+    return (await request()).items;
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return (await request()).items;
+  }
+}
+
+function renderFlags(names) {
+  names.forEach((name) => {
+    const gap = gaps.get(name);
+    itemByName.get(name).querySelector(".flags").replaceChildren(...Object.entries(GAPS)
+      .filter(([key]) => gap[key])
       .map(([, [, text]]) => el("span", { className: "badge", textContent: text })));
   });
 }
 
-function renderFilters(failure) {
+function renderFilters() {
   document.querySelectorAll("[data-filter]").forEach((button) => {
     const key = button.dataset.filter;
     if (!key) return;
     const count = [...gaps.values()].filter((gap) => gap[key]).length;
-    button.textContent = failure ? GAPS[key][0] : `${GAPS[key][0]} ${count}`;
-    button.disabled = Boolean(failure) || (count === 0 && filter !== key);
+    button.textContent = `${GAPS[key][0]} ${count}`;
+    button.disabled = count === 0 && filter !== key;
   });
-  $("filter-note").textContent = failure;
+}
+
+function renderNote(progress = "") {
+  const failed = [...gaps.values()].filter((gap) => gap.failed).length;
+  const empty = items.every((item) => item.hidden);
+  $("filter-note").textContent = progress
+    || (failed ? `${failed} ${failed === 1 ? "Foto" : "Fotos"} nicht gelesen.` : "")
+    || (empty ? "Hier fehlt nichts mehr." : "");
+  $("filter-retry").hidden = Boolean(progress) || !failed;
 }
 
 // Ausgeblendete Fotos werden abgewählt, damit nichts Unsichtbares geschrieben wird.
@@ -254,9 +287,8 @@ function applyFilter() {
   });
   updateSelection();
   updateSteps();
-  const empty = items.every((item) => item.hidden);
-  if (empty) $("filter-note").textContent = "Hier fehlt nichts mehr.";
-  else if (!isShown(current)) show(neighbour(1) >= 0 ? neighbour(1) : neighbour(-1));
+  renderNote();
+  if (!isShown(current)) show(neighbour(1) >= 0 ? neighbour(1) : neighbour(-1));
 }
 
 function initFilters() {
@@ -264,8 +296,12 @@ function initFilters() {
     const button = event.target.closest("[data-filter]");
     if (!button) return;
     filter = button.dataset.filter;
-    renderFilters("");
+    renderFilters();
     applyFilter();
+  });
+  $("filter-retry").addEventListener("click", () => {
+    $("filter-retry").hidden = true;
+    loadGaps(items.map((item) => item.dataset.name).filter((name) => gaps.get(name).failed));
   });
 }
 

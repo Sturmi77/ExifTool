@@ -101,6 +101,50 @@ def test_gaps_come_from_the_index_or_the_file(client, tmp_path, monkeypatch, fak
     index.close()
 
 
+def test_unscanned_files_are_read_only_once(client, tmp_path, monkeypatch, fake_exiftool):
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    scanner = GapScanner(index, fake_exiftool, main.BASE_PHOTOS_DIR)
+    monkeypatch.setattr(main, "gap_scanner", scanner)
+    path = main.BASE_PHOTOS_DIR / "dir1" / FOLDER / FILE
+    request = {"subdir": f"dir1/{FOLDER}", "files": [FILE]}
+    calls = []
+    read = fake_exiftool.read_metadata_batch
+    monkeypatch.setattr(fake_exiftool, "read_metadata_batch", lambda *a: calls.append(a) or read(*a))
+    for _ in range(2):
+        assert client.post("/api/gaps", json=request).json()["items"][0]["date"] is True
+    assert len(calls) == 1
+    # Schreiben lässt mtime und Größe unverändert
+    fake_exiftool.data[str(path)] = {"ExifIFD:DateTimeOriginal": "2020:01:01 10:00:00"}
+    scanner.refresh(main.BASE_PHOTOS_DIR, [path], fake_exiftool)
+    assert client.post("/api/gaps", json=request).json()["items"][0]["date"] is False
+    index.close()
+
+
+def test_large_folder_with_real_exiftool(client, tmp_path, monkeypatch, real_exiftool):
+    folder = main.BASE_PHOTOS_DIR / "dir1" / "gross"
+    folder.mkdir()
+    dated = tmp_path / "dated.jpg"
+    Image.new("RGB", (8, 8), "blue").save(dated)
+    plain = dated.read_bytes()
+    real_exiftool.write_metadata([str(dated)], date="2020:01:01 10:00:00")
+    names = [f"{i:04}.jpg" for i in range(2000)]
+    for i, name in enumerate(names):
+        (folder / name).write_bytes(dated.read_bytes() if i % 2 else plain)
+    (folder / names[0]).write_bytes(b"kaputt")
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    monkeypatch.setattr(main, "exiftool", real_exiftool)
+    monkeypatch.setattr(main, "gap_scanner", GapScanner(index, real_exiftool, main.BASE_PHOTOS_DIR))
+    assert "2000 Fotos" in client.get("/", params={"subdir": "dir1/gross"}).text
+    found = []
+    for start in range(0, len(names), 50):
+        answer = client.post("/api/gaps", json={"subdir": "dir1/gross", "files": names[start:start + 50]})
+        assert answer.status_code == 200
+        found += answer.json()["items"]
+    assert [row["name"] for row in found] == names
+    assert sum(row["date"] for row in found) == 1000
+    index.close()
+
+
 def test_preview_writes_nothing_then_apply_and_undo(client, fake_exiftool):
     change = body(date_mode="set", date="2024:08:15 12:30:00", lat=48.401, lon=16.168)
     (item,) = client.post("/api/preview", json=change).json()["items"]

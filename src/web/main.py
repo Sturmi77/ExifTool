@@ -434,7 +434,7 @@ def file_gaps(body: FileSelection):
     found = {name: resolve_file(folder, name) for name in body.files}
   except ValueError as exc:
     return _path_error(exc)
-  # Inzwischen geloeschte Dateien fehlen in der Antwort.
+  # Geloeschte und nicht lesbare Dateien fehlen in der Antwort.
   paths = {name: path for name, path in found.items() if path}
   try:
     gaps = gap_scanner.gaps(BASE_PHOTOS_DIR, list(paths.values()), exiftool)

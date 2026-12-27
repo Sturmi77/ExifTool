@@ -1,5 +1,12 @@
 """Basic tests for ExifToolWrapper, utils and web helper functions."""
+import os
+import signal
+from unittest.mock import Mock
+
 import pytest
+from PIL import Image
+
+import src.core.exiftool as exiftool_module
 from src.core.utils import parse_exif_date, format_exif_date, decimal_to_dms
 from src.core.exiftool import BASIC_TAGS, ExifToolWrapper, _normalize_tags
 from src.web.main import health
@@ -65,6 +72,7 @@ def test_read_metadata_batch_uses_helper(wrapper, monkeypatch):
     captured = {}
 
     class FakeHelper:
+        _process = Mock()
         def get_tags(self, files, tags, params=None):
             captured["files"] = files
             captured["tags"] = tags
@@ -106,3 +114,25 @@ def test_health_returns_expected_keys():
     assert data["status"] == "ok"
     assert "exiftool" in data
     assert "scan_running" in data
+
+
+def test_reading_stops_when_the_process_is_gone():
+    reader, writer = os.pipe()
+    os.write(writer, b"halbe Ausgabe")
+    os.close(writer)
+    with pytest.raises(RuntimeError, match="unerwartet beendet"):
+        exiftool_module._read_until(reader, b"{ready1}", 4096)
+    os.close(reader)
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGSTOP"), reason="needs POSIX signals")
+def test_hanging_exiftool_is_replaced(real_exiftool, tmp_path, monkeypatch):
+    path = tmp_path / "a.jpg"
+    Image.new("RGB", (8, 8)).save(path)
+    assert real_exiftool.read_metadata(str(path))
+    monkeypatch.setattr(exiftool_module, "READ_TIMEOUT", 0.0)
+    os.kill(real_exiftool._helper._process.pid, signal.SIGSTOP)
+    with pytest.raises(RuntimeError, match="antwortet nicht"):
+        real_exiftool.read_metadata(str(path))
+    monkeypatch.setattr(exiftool_module, "READ_TIMEOUT", 20.0)
+    assert real_exiftool.read_metadata(str(path))["SourceFile"] == str(path)
