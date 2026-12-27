@@ -5,6 +5,8 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Großansicht des angezeigten Fotos.
+- Koordinaten lassen sich in die Ortssuche eingeben, Lieblingsorte mit einem Klick wählen.
 - Import-Ansicht (`/import`): Import-Ordner prüfen, Lücken im Editor schließen und neue Dateien an Immich übergeben.
 - Immich liest geänderte Fotos einer externen Bibliothek nach dem Schreiben, Drehen und Rückgängigmachen neu ein.
 - Täglicher Lückenscan über `SCAN_TIME`.
@@ -27,6 +29,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Neue Oberfläche: Seitenleiste mit Ordnerbaum, Miniaturen als Standard, Foto und Eingaben nebeneinander, helles und dunkles Aussehen, eigene Ansicht für Handys.
 - WebP, GIF, HEIF und AVIF lassen sich bearbeiten und erscheinen im Lückenfinder.
 - Schreibende Anfragen von fremden Webseiten werden abgelehnt.
 - Der Editor lädt beim Blättern, Drehen und Schreiben nicht mehr neu; Auswahl und Eingaben bleiben erhalten.

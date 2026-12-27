@@ -106,7 +106,13 @@ def _nav_items() -> list[tuple[str, str, str]]:
     ]
 
 
+def _asset(name: str) -> str:
+    """Adresse mit Stand der Datei, damit nach einem Update nichts Altes im Cache gilt."""
+    return f"/static/{name}?v={int(Path('static', name).stat().st_mtime)}"
+
+
 templates.env.globals.update(
+    asset=_asset,
     nav_items=_nav_items,
     login_enabled=lambda: login.enabled,
     scan_time=lambda: _scan_time.strftime("%H:%M") if _scan_time else "",
@@ -159,8 +165,24 @@ def _list_images(folder: Path) -> list:
   return files
 
 
+def _folder_tree(subdir: str) -> list[dict]:
+  """Ordner fuer die Seitenleiste, aufgeklappt bis zum aktuellen."""
+  nodes = []
+
+  def add(folder: Path, parent: str, depth: int) -> None:
+    for child in visible_subdirs(folder, BASE_PHOTOS_DIR):
+      path = f"{parent}/{child.name}" if parent else child.name
+      label = child.name if parent else DIR_LABELS.get(child.name, child.name)
+      nodes.append({"path": path, "label": label, "depth": depth})
+      if f"{subdir}/".startswith(f"{path}/"):
+        add(child, path, depth + 1)
+
+  add(BASE_PHOTOS_DIR, "", 0)
+  return nodes
+
+
 def _breadcrumb(subdir: str) -> list:
-  crumbs = [{"label": "Basis", "path": ""}]
+  crumbs = [{"label": "Alle Ordner", "path": ""}]
   parts = [p for p in subdir.split("/") if p]
   labels = _photo_root_labels() if parts else {}
   accumulated = ""
@@ -191,17 +213,16 @@ def index(
 
   # Auch das Foto-Verzeichnis selbst kann gesperrt sein.
   blocked = is_blocked(folder, base)
-  subdirs = [] if blocked else [path.name for path in visible_subdirs(folder, base)]
+  subdirs = [] if blocked else [
+    (path.name, path.name if subdir else DIR_LABELS.get(path.name, path.name))
+    for path in visible_subdirs(folder, base)
+  ]
   files = [] if blocked else _list_images(folder)
   breadcrumb = _breadcrumb(subdir)
   if gap and photo_import:
     names = photo_import.store.gap_names(_rel(folder), gap)
     checked = [path.name for path in files if path.name in names]
     selected = selected or next(iter(checked), None)
-
-  parent_subdir = None
-  if subdir:
-    parent_subdir = "/".join([p for p in subdir.split("/") if p][:-1])
 
   preview_file = None
   if selected and not blocked:
@@ -222,13 +243,10 @@ def index(
     request=request,
     name="index.html",
     context={
-      "base_dir": str(base),
       "subdir": subdir,
-      "folder": str(folder),
       "subdirs": subdirs,
-      "dir_labels": _photo_root_labels(),
+      "tree": [] if blocked else _folder_tree(subdir),
       "breadcrumb": breadcrumb,
-      "parent_subdir": parent_subdir,
       "files": rel_files,
       "selected": preview_file.name if preview_file else "",
       "message": msg,

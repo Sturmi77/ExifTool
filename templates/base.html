@@ -1,0 +1,31 @@
+{% from "_icons.html" import icon %}
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>{% block title %}ExifTool GUI{% endblock %}</title>
+  {% block styles %}{% endblock %}
+  <link rel="stylesheet" href="{{ asset('main.css') }}" />
+  {% block scripts %}{% endblock %}
+</head>
+<body {% block body_attrs %}{% endblock %}>
+  <div class="app">
+    <aside class="side">
+      <p class="brand">ExifTool GUI</p>
+      <nav class="app-nav" aria-label="Bereiche">
+        {% for href, key, label in nav_items() %}
+          <a href="{{ href }}" title="{{ label }}" {% if key == current %}class="current" aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>
+        {% endfor %}
+        {% if login_enabled() %}
+          <form method="post" action="/logout" class="logout"><button type="submit" title="Abmelden">{{ icon("logout") }}<span>Abmelden</span></button></form>
+        {% endif %}
+      </nav>
+      {% block side %}{% endblock %}
+    </aside>
+    {% block main %}{% endblock %}
+  </div>
+  {% block after %}{% endblock %}
+</body>
+</html>

@@ -1,8 +1,0 @@
-<nav class="app-nav">
-  {% for href, key, label in nav_items() %}
-    <a href="{{ href }}" {% if key == current %}class="current"{% endif %}>{{ label }}</a>
-  {% endfor %}
-  {% if login_enabled() %}
-    <form method="post" action="/logout" class="logout"><button type="submit" class="button-link small">Abmelden</button></form>
-  {% endif %}
-</nav>

@@ -16,15 +16,21 @@ let zoom = null;
 let map = null;
 let marker = null;
 let photoMarker = null;
+let places = [];
+let placeName = "";
+let nameRequest = 0;
+const phone = window.matchMedia("(max-width: 760px)");
 
 // ── Meldungen ──────────────────────────────────────────────────────────────
 function showMessage(text, { error = false, batch = null } = {}) {
   const box = $("message");
   box.hidden = false;
   box.classList.toggle("message-error", error);
-  box.replaceChildren(text);
+  const close = el("button", { type: "button", className: "toast-close", textContent: "Schließen" });
+  close.addEventListener("click", () => { box.hidden = true; box.replaceChildren(); });
+  box.replaceChildren(el("span", { textContent: text }), close);
   if (batch) {
-    const button = el("button", { type: "button", className: "button-link small", textContent: "Rückgängig machen" });
+    const button = el("button", { type: "button", textContent: "Rückgängig machen" });
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {
@@ -35,7 +41,7 @@ function showMessage(text, { error = false, batch = null } = {}) {
       }
       refreshPhotos();
     });
-    box.append(" ", button);
+    box.append(button);
   }
 }
 
@@ -82,8 +88,16 @@ function renderMeta(meta) {
 function clearMeta() {
   currentMeta = {};
   $("meta").classList.add("loading");
+  $("photo-facts").classList.add("loading");
   document.querySelectorAll("[data-rotate], #take-gps, #take-date").forEach((b) => { b.disabled = true; });
   showPhotoOnMap();
+}
+
+function renderFacts(failure) {
+  const date = exifToInput(currentMeta.DateTimeOriginal || currentMeta.CreateDate);
+  const position = photoPosition();
+  $("photo-facts").textContent = failure ? "Werte nicht lesbar"
+    : `${date ? dateText(date) : "Kein Aufnahmedatum"} · ${position ? gpsText(position) : "kein Ort"}`;
 }
 
 async function loadMeta() {
@@ -101,6 +115,8 @@ async function loadMeta() {
   if (request !== metaRequest) return; // schon weitergeblättert oder neu geladen
   currentMeta = data.meta;
   $("meta").classList.remove("loading");
+  $("photo-facts").classList.remove("loading");
+  renderFacts(failure);
   renderMeta(data.meta);
   if (failure) $("meta").append(el("tr", {}, el("td", { className: "error", textContent: failure })));
   document.querySelectorAll("[data-rotate]").forEach((b) => { b.disabled = !data.can_rotate; });
@@ -116,8 +132,37 @@ function loadImage() {
   zoom.reset();
   $("preview-missing").hidden = true;
   img.hidden = false;
-  img.dataset.size = "800";
-  img.src = photoUrl(items[current].dataset.name, 800);
+  const size = isLarge() ? 2400 : 800;
+  img.dataset.size = size;
+  img.src = photoUrl(items[current].dataset.name, size);
+}
+
+function loadLargeImage() {
+  const img = $("photo-preview");
+  if (img.dataset.size === "2400") return;
+  img.dataset.size = "2400";
+  img.src = photoUrl(items[current].dataset.name, 2400);
+}
+
+const isLarge = () => $("photo").classList.contains("large");
+
+function setLarge(on) {
+  $("photo").classList.toggle("large", on);
+  const button = $("large");
+  button.setAttribute("aria-pressed", String(on));
+  button.title = on ? "Großansicht schließen" : "Groß ansehen";
+  button.setAttribute("aria-label", button.title);
+  zoom.reset();
+  if (on) loadLargeImage();
+}
+
+// Auf dem Handy liegen Foto und Eingaben in einem eigenen Blatt.
+function openSheet(on) {
+  const toggle = $("sheet-toggle");
+  toggle.dataset.label ??= toggle.textContent;
+  $("insp").classList.toggle("open", on);
+  toggle.textContent = on ? "Zurück" : toggle.dataset.label;
+  toggle.setAttribute("aria-expanded", String(on));
 }
 
 function show(index) {
@@ -134,12 +179,13 @@ function show(index) {
   history.replaceState(null, "", `/?${new URLSearchParams({ subdir, selected: name })}`);
   loadImage();
   loadMeta();
+  showNameDate();
 }
 
 // Immich liest die geänderten Dateien im Hintergrund neu ein.
 async function reportImmich() {
   if (document.body.dataset.immich !== "1") return;
-  const note = el("span", { className: "hint", textContent: " Immich wird aktualisiert …" });
+  const note = el("span", { textContent: "Immich wird aktualisiert …" });
   $("message").append(note);
   try {
     let state;
@@ -191,8 +237,7 @@ function loadGridImages() {
 function setGrid(on) {
   $("file-list").classList.toggle("grid", on);
   $("view-toggle").textContent = on ? "Liste" : "Raster";
-  $("view-toggle").setAttribute("aria-pressed", String(on));
-  localStorage.setItem("view", on ? "grid" : "list");
+  localStorage.setItem("editor-view", on ? "grid" : "list");
   loadGridImages();
 }
 
@@ -207,9 +252,8 @@ function updateSelection() {
   all.checked = count === items.length;
   all.indeterminate = count > 0 && count < items.length;
   const badge = $("selected-count");
-  badge.textContent = count === 0 ? "Keine Dateien ausgewählt"
-    : count === 1 ? "1 Datei ausgewählt" : `${count} Dateien ausgewählt`;
-  badge.className = `selected-count ${count ? "count-active" : "count-empty"}`;
+  badge.textContent = count === 0 ? "Nichts ausgewählt"
+    : count === 1 ? "1 Foto ausgewählt" : `${count} Fotos ausgewählt`;
   $("preview-btn").disabled = count === 0;
 }
 
@@ -229,6 +273,7 @@ function initList() {
     } else if (event.target.closest(".file-link") && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       show(index);
+      if (phone.matches) openSheet(true);
     }
   });
   $("select-all")?.addEventListener("change", (event) => {
@@ -236,11 +281,16 @@ function initList() {
     updateSelection();
   });
   $("view-toggle").addEventListener("click", () => setGrid(!$("file-list").classList.contains("grid")));
-  setGrid(localStorage.getItem("view") === "grid");
+  setGrid(localStorage.getItem("editor-view") !== "list");
 
   document.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || $("review").open) return;
-    if (event.target.closest("input:not(.file-check), select, textarea, button, #map")) return;
+    if (event.key === "Escape" && isLarge()) {
+      setLarge(false);
+      return;
+    }
+    if (event.target.closest("input:not(.file-check), select, textarea, #map")) return;
+    if (event.key === " " && event.target.closest("button, summary")) return;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") show(current + 1);
     else if (event.key === "ArrowLeft" || event.key === "ArrowUp") show(current - 1);
     else if (event.key === " " && writable) {
@@ -266,8 +316,10 @@ function coordinate(id, label) {
   return number;
 }
 
+const dateMode = () => document.querySelector("[name=date-mode]:checked").value;
+
 function readChange() {
-  const mode = $("date-mode").value;
+  const mode = dateMode();
   const change = {
     subdir,
     date_mode: mode,
@@ -291,10 +343,29 @@ function readChange() {
 }
 
 function setDateMode(mode) {
-  $("date-mode").value = mode;
+  document.querySelector(`[name=date-mode][value=${mode}]`).checked = true;
   document.querySelectorAll("[data-mode]").forEach((node) => {
     node.hidden = !node.dataset.mode.split(" ").includes(mode);
   });
+  showNameDate();
+}
+
+// Zeigt am angezeigten Foto, was "Aus Name" bewirken würde.
+async function showNameDate() {
+  const request = ++nameRequest;
+  if (!writable || dateMode() !== "filename") return;
+  $("name-date").textContent = "…";
+  let text;
+  try {
+    const body = { subdir, files: [items[current].dataset.name], date_mode: "filename", keep_date: $("keep-date").checked };
+    const [row] = (await api("/api/preview", { body })).items;
+    const notes = row.notes.join(", ");
+    if (!row.new_date) text = `Dieses Foto: ${notes}.`;
+    else text = `Dieses Foto bekommt ${dateText(row.new_date)}${notes && ` (${notes})`}.`;
+  } catch (error) {
+    text = error.message;
+  }
+  if (request === nameRequest) $("name-date").textContent = text;
 }
 
 // ── Prüfen und Schreiben ───────────────────────────────────────────────────
@@ -317,9 +388,8 @@ async function review(event) {
     openReview(change, rows);
   } catch (error) {
     showMessage(error.message, { error: true });
-    window.scrollTo({ top: 0 });
   }
-  button.textContent = "Änderungen prüfen …";
+  button.textContent = "Änderungen prüfen";
   updateSelection();
 }
 
@@ -371,12 +441,14 @@ async function write(change, names) {
     showMessage(`${changed} Datei(en) aktualisiert.`, { batch });
   }
   if (changed) reportImmich();
-  window.scrollTo({ top: 0 });
+  openSheet(false);
   refreshPhotos();
+  showNameDate();
 }
 
 // ── Orte und Karte ─────────────────────────────────────────────────────────
-function setPosition(lat, lon, zoomLevel) {
+function setPosition(lat, lon, zoomLevel, name = "") {
+  placeName = name;
   $("lat").value = lat.toFixed(6);
   $("lon").value = lon.toFixed(6);
   syncMarker();
@@ -384,12 +456,14 @@ function setPosition(lat, lon, zoomLevel) {
 }
 
 function syncMarker() {
-  if (!map) return;
   let position = null;
   try {
     const [lat, lon] = [coordinate("lat", ""), coordinate("lon", "")];
     if (lat !== null && lon !== null) position = [lat, lon];
   } catch { /* noch unvollständig getippt */ }
+  $("place-new").hidden = !position || Boolean(placeName);
+  renderPlaces();
+  if (!map) return;
   if (position) marker.setLatLng(position).addTo(map);
   else marker.remove();
 }
@@ -411,6 +485,8 @@ function initMap() {
     return;
   }
   map = L.map("map").setView([48.401, 16.168], 10);
+  // Auf dem Handy ist die Karte beim Laden noch ausgeblendet.
+  new ResizeObserver(() => map.invalidateSize()).observe($("map"));
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap-Mitwirkende",
@@ -424,9 +500,23 @@ function initMap() {
   });
 }
 
+// "48.2, 16.3", "48,2 16,3" oder "48,2; 16,3", aber nicht das einzelne "48,2".
+function parseCoordinates(text) {
+  const match = /^(-?\d+(?:[.,]\d+)?)(?:\s*;\s*|,?\s+)(-?\d+(?:[.,]\d+)?)$/.exec(text)
+    || /^(-?\d+\.\d+),(-?\d+\.\d+)$/.exec(text);
+  if (!match) return null;
+  const [lat, lon] = match.slice(1).map((part) => Number(part.replace(",", ".")));
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lat, lon] : null;
+}
+
 async function searchPlace() {
   const query = $("place-search").value.trim();
   if (!query) return;
+  const typed = parseCoordinates(query);
+  if (typed) {
+    setPosition(...typed, 14);
+    return;
+  }
   try {
     const [hit] = await api(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({ format: "json", limit: 1, q: query })}`);
     if (!hit) throw new Error("Kein Ort gefunden.");
@@ -436,43 +526,46 @@ async function searchPlace() {
   }
 }
 
-function renderPlaces(list, selected = "") {
-  $("place-select").replaceChildren(
-    el("option", { value: "", textContent: list.length ? "wählen …" : "noch keine gemerkt" }),
-    ...list.map((place) => {
-      const option = el("option", { value: place.name, textContent: place.name });
-      Object.assign(option.dataset, { lat: place.lat, lon: place.lon });
-      return option;
-    }),
-  );
-  $("place-select").value = selected;
-  $("place-delete").disabled = !selected;
+function renderPlaces() {
+  const chips = places.map((place) => {
+    const chip = el("button", { type: "button", textContent: place.name });
+    chip.setAttribute("aria-pressed", String(place.name === placeName));
+    chip.addEventListener("click", () => setPosition(place.lat, place.lon, 14, place.name));
+    return chip;
+  });
+  if (placeName) {
+    const remove = el("button", { type: "button", className: "link", textContent: `„${placeName}“ löschen` });
+    remove.addEventListener("click", guarded(async () => {
+      places = await api(`/api/places?${new URLSearchParams({ name: placeName })}`, { method: "DELETE" });
+      placeName = "";
+      syncMarker();
+    }));
+    chips.push(remove);
+  }
+  $("places").replaceChildren(...chips);
 }
 
+const guarded = (action) => async () => {
+  try {
+    await action();
+  } catch (error) {
+    showMessage(error.message, { error: true });
+  }
+};
+
 function initPlaces() {
-  const guard = (action) => async () => {
-    try {
-      await action();
-    } catch (error) {
-      showMessage(error.message, { error: true });
-    }
-  };
-  guard(async () => renderPlaces(await api("/api/places")))();
-  $("place-select").addEventListener("change", (event) => {
-    const option = event.target.selectedOptions[0];
-    $("place-delete").disabled = !option.value;
-    if (option.value) setPosition(Number(option.dataset.lat), Number(option.dataset.lon), 14);
-  });
-  $("place-save").addEventListener("click", guard(async () => {
+  guarded(async () => {
+    places = await api("/api/places");
+    renderPlaces();
+  })();
+  $("place-save").addEventListener("click", guarded(async () => {
     const name = $("place-name").value.trim();
     const [lat, lon] = [coordinate("lat", "Breite"), coordinate("lon", "Länge")];
     if (!name || lat === null || lon === null) throw new Error("Bitte Position und Namen angeben.");
-    renderPlaces(await api("/api/places", { body: { name, lat, lon } }), name);
+    places = await api("/api/places", { body: { name, lat, lon } });
+    placeName = name;
     $("place-name").value = "";
-  }));
-  $("place-delete").addEventListener("click", guard(async () => {
-    const query = new URLSearchParams({ name: $("place-select").value });
-    renderPlaces(await api(`/api/places?${query}`, { method: "DELETE" }));
+    syncMarker();
   }));
 }
 
@@ -480,16 +573,23 @@ function initForm() {
   initMap();
   initPlaces();
   setDateMode("none");
-  $("date-mode").addEventListener("change", (event) => {
-    setDateMode(event.target.value);
-    // Dateiname ist ungenauer als ein echtes Aufnahmedatum.
-    $("keep-date").checked = event.target.value === "filename";
+  document.querySelectorAll("[name=date-mode]").forEach((radio) => {
+    radio.addEventListener("change", () => {
+      // Dateiname ist ungenauer als ein echtes Aufnahmedatum.
+      $("keep-date").checked = radio.value === "filename";
+      setDateMode(radio.value);
+    });
   });
-  $("lat").addEventListener("input", syncMarker);
-  $("lon").addEventListener("input", syncMarker);
+  $("keep-date").addEventListener("change", showNameDate);
+  const typedPosition = () => {
+    placeName = "";
+    syncMarker();
+  };
+  $("lat").addEventListener("input", typedPosition);
+  $("lon").addEventListener("input", typedPosition);
   $("gps-clear").addEventListener("click", () => {
     $("lat").value = $("lon").value = "";
-    syncMarker();
+    typedPosition();
   });
   $("place-search-btn").addEventListener("click", searchPlace);
   for (const [id, button] of [["place-search", "place-search-btn"], ["place-name", "place-save"]]) {
@@ -501,8 +601,8 @@ function initForm() {
   }
   $("take-gps").addEventListener("click", () => setPosition(...photoPosition(), 14));
   $("take-date").addEventListener("click", () => {
-    setDateMode("set");
     $("keep-date").checked = false;
+    setDateMode("set");
     $("dt-picker").value = exifToInput(currentMeta.DateTimeOriginal);
   });
   $("edit-form").addEventListener("submit", review);
@@ -514,11 +614,12 @@ function initForm() {
 
 if (items.length) {
   const img = $("photo-preview");
-  zoom = createZoom($("zoom"), img, $("zoom-reset"), () => {
-    if (img.dataset.size === "2400") return;
-    img.dataset.size = "2400";
-    img.src = photoUrl(items[current].dataset.name, 2400);
+  zoom = createZoom($("zoom"), img, $("zoom-reset"), loadLargeImage);
+  $("large").addEventListener("click", () => setLarge(!isLarge()));
+  $("zoom").addEventListener("click", () => {
+    if (!isLarge() && !$("zoom").classList.contains("zoomed")) setLarge(true);
   });
+  $("sheet-toggle").addEventListener("click", () => openSheet(!$("insp").classList.contains("open")));
   img.addEventListener("error", () => {
     img.hidden = true;
     $("preview-missing").hidden = false;
@@ -531,8 +632,8 @@ if (items.length) {
   initList();
   if (writable) initForm();
   if (writable && document.body.dataset.gap === "date") {
-    setDateMode("filename");
     $("keep-date").checked = true;
+    setDateMode("filename");
   }
   updateSelection();
   show(current);

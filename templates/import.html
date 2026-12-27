@@ -1,37 +1,32 @@
-<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Import – ExifTool GUI</title>
-  <link rel="stylesheet" href="/static/main.css" />
-  <script src="/static/common.js" defer></script>
-  <script src="/static/import.js" defer></script>
-</head>
-<body>
-  <header class="page-header">
-    <h1>ExifTool GUI <span class="subtitle">&#x2014; Import nach Immich</span></h1>
-    {% with current = "import" %}{% include "_nav.html" %}{% endwith %}
-  </header>
-  <div id="message" class="message message-error" role="alert" hidden></div>
+{% set current = "import" %}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Import – ExifTool GUI{% endblock %}
+{% block scripts %}
+  <script src="{{ asset('common.js') }}" defer></script>
+  <script src="{{ asset('import.js') }}" defer></script>
+{% endblock %}
 
-  <main class="import">
-    <section class="files">
+{% block main %}
+  <main class="page">
+    <h1>Import nach Immich</h1>
+    <div id="message" class="message message-error" role="alert" hidden></div>
+    <section class="panel">
       <h2>1. Prüfen</h2>
       <p class="hint">Liest neue und geänderte Dateien und vergleicht sie mit Immich. Übertragen wird dabei nichts.</p>
       <div class="actions">
-        <button type="button" id="check">Import-Ordner prüfen</button>
-        <button type="button" id="cancel" class="button-link" disabled>Abbrechen</button>
+        <button type="button" id="check" class="primary">Import-Ordner prüfen</button>
+        <button type="button" id="cancel" class="button" disabled>Abbrechen</button>
       </div>
       <progress id="progress" hidden></progress>
       <p id="progress-text" role="status"></p>
     </section>
 
-    <section class="files">
+    <section class="panel">
       <h2>2. Lücken schließen</h2>
       {% if folders %}
-      <div class="file-table-scroll">
-        <table class="file-table">
+      <div class="table-scroll">
+        <table class="table">
           <thead><tr>
             <th>Ordner</th><th>Dateien</th><th>Ohne Datum</th><th>davon Datum im Namen</th><th>Ohne GPS</th>
             <th>Noch zu prüfen</th><th>Neu</th><th>In Immich</th><th>Nachträglich geändert</th><th>Im Papierkorb</th>
@@ -56,19 +51,19 @@
       {% endif %}
     </section>
 
-    <section class="files">
+    <section class="panel">
       <h2>3. An Immich übergeben</h2>
       <p>{{ ready }} neue Datei(en) sind bereit{% if undated %}, {{ undated }} weitere ohne Datum{% endif %}.</p>
-      <label><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben</label>
+      <label class="check"><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben</label>
       {% if changed %}
-      <label><input type="checkbox" id="include-changed" /> Auch {{ changed }} nachträglich geänderte übergeben. Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
+      <label class="check"><input type="checkbox" id="include-changed" /> Auch {{ changed }} nachträglich geänderte übergeben. Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
       {% endif %}
-      <div class="actions"><button type="button" id="upload">Prüfen und übergeben</button></div>
+      <div class="actions"><button type="button" id="upload" class="primary">Prüfen und übergeben</button></div>
       <p class="hint">Die Dateien im Import-Ordner bleiben liegen, bis du sie selbst löschst.</p>
     </section>
 
     {% if problems %}
-    <section class="files">
+    <section class="panel">
       <h2>Hinweise</h2>
       <ul>
         {% for p in problems %}
@@ -81,5 +76,4 @@
     </section>
     {% endif %}
   </main>
-</body>
-</html>
+{% endblock %}

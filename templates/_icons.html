@@ -1,0 +1,15 @@
+{% set paths = {
+  "editor": '<path d="M4 5h16v14H4z"/><path d="m4 16 5-5 4 4 2-2 5 4"/>',
+  "import": '<path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/>',
+  "gaps": '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  "history": '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  "folder": '<path d="M3 6h6l2 2h10v11H3z"/>',
+  "logout": '<path d="M14 5H5v14h9M10 12h10m-3-3 3 3-3 3"/>',
+  "lock": '<path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/>',
+  "prev": '<path d="m14 6-6 6 6 6"/>',
+  "next": '<path d="m10 6 6 6-6 6"/>',
+  "ccw": '<path d="M5 4v6h6"/><path d="M5.6 10a7.5 7.5 0 1 1-.6 4"/>',
+  "cw": '<path d="M19 4v6h-6"/><path d="M18.4 10a7.5 7.5 0 1 0 .6 4"/>',
+  "large": '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+} %}
+{% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ paths[name] | safe }}</svg>{% endmacro %}

@@ -46,12 +46,33 @@ def body(**extra):
 def test_every_link_works_with_special_characters(client):
     page = client.get("/", params={"subdir": "dir1"})
     page = client.get(next(h for h in links(page) if "Rock" in h))
-    assert "(2)" in page.text
+    assert "2 Fotos" in page.text
     image = html.unescape(re.search(r'data-src="([^"]*a%2Bb[^"]*)"', page.text).group(1))
     assert client.get(image).status_code == 200
     file_link = next(h for h in links(page) if "selected=a%2Bb" in h)
     assert f'data-selected="{html.escape(FILE)}"' in client.get(file_link).text
     assert "onclick" not in page.text
+
+
+def test_sidebar_opens_the_path_to_the_current_folder(client):
+    base = main.BASE_PHOTOS_DIR
+    (base / "dir1" / FOLDER / "Tag 1").mkdir()
+    (base / "dir1" / "Garten" / "Beet").mkdir(parents=True)
+    (base / "dir1" / "library").mkdir()
+    (base / "dir1" / "library" / ".immich").touch()
+    paths = [node["path"] for node in main._folder_tree(f"dir1/{FOLDER}")]
+    assert paths == ["dir1", "dir1/Garten", f"dir1/{FOLDER}", f"dir1/{FOLDER}/Tag 1"]
+    page = client.get("/", params={"subdir": f"dir1/{FOLDER}"})
+    assert page.text.count('class="current" aria-current="true"') == 1
+    assert [n["path"] for n in main._folder_tree("dir1/Gar")][0:1] == ["dir1"]
+    assert len(main._folder_tree("dir1/Gar")) == 3
+
+
+def test_static_files_carry_their_version(client):
+    for path in ("/", "/history"):
+        assets = [h for h in links(client.get(path)) if h.startswith("/static/")]
+        assert assets and all("?v=" in h for h in assets)
+        assert all(client.get(h).status_code == 200 for h in assets)
 
 
 def test_preview_writes_nothing_then_apply_and_undo(client, fake_exiftool):

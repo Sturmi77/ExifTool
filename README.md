@@ -13,7 +13,7 @@
 | Feature | Details |
 |---|---|
 | 📁 Ordner-Browser | Start im konfigurierten `PHOTOS_DIR`, Navigation per Breadcrumb & Unterordnerliste |
-| 🖼 Thumbnail-Vorschau | Rechte Seite zeigt Vorschaubild + EXIF-Tabelle für die aktuelle Datei |
+| 🖼 Thumbnail-Vorschau | Raster mit Miniaturen, rechts das angezeigte Foto mit Großansicht und allen EXIF-Werten |
 | 🔄 Drehen & Zoom | JPEGs verlustfrei über das EXIF-Orientierungs-Tag drehen, Vorschau mit Mausrad zoomen |
 | 📅 Datum | Fest setzen, verschieben oder aus dem Dateinamen übernehmen |
 | 📍 Ort | Karte, Ortssuche (Nominatim), Lieblingsorte oder vom angezeigten Foto übernehmen |
@@ -79,7 +79,7 @@ oder – je nach Setup – über den konfigurierten Reverse-Proxy/NoVNC-Port err
 Details siehe [docs/USAGE.md](docs/USAGE.md).
 
 1. **Ordner öffnen**: Links im Ordner-Browser einen Ordner auswählen (Startpunkt = `PHOTOS_DIR`).
-2. **Datei wählen**: Klick auf einen Dateinamen lädt rechts die Vorschau (Thumbnail + EXIF).
+2. **Datei wählen**: Klick auf ein Foto zeigt es rechts groß mit seinen Werten.
 3. **Auswählen**: Checkboxen, Umschalt+Klick für Bereiche, Leertaste für die angezeigte Datei.
 4. **Datum und Ort eingeben**: Datum setzen, verschieben oder aus dem Dateinamen; Ort über Karte, Suche oder Lieblingsort.
 5. **Prüfen und schreiben**: Vorher/Nachher-Ansicht bestätigen, bei Bedarf rückgängig machen.
