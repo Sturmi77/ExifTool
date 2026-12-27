@@ -5,7 +5,8 @@ import os
 import sqlite3
 import tempfile
 import threading
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
@@ -175,13 +176,20 @@ class GapIndex:
                 skipped INTEGER NOT NULL DEFAULT 0,
                 error TEXT,
                 started_at TEXT,
-                finished_at TEXT
+                finished_at TEXT,
+                folder TEXT NOT NULL DEFAULT '',
+                full INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_files_root ON files(root);
             CREATE INDEX IF NOT EXISTS idx_files_gaps
                 ON files(has_exif, has_date, has_gps, has_make);
             """
         )
+        # Datenbanken aus älteren Versionen
+        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)")}
+        if "folder" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN full INTEGER NOT NULL DEFAULT 0")
         self._conn.commit()
 
     def known_fingerprints(self) -> dict[str, tuple[float, int, int]]:
@@ -250,13 +258,16 @@ class GapIndex:
             )
             self._conn.commit()
 
-    def delete_missing(self, keep: set[str]) -> int:
+    def delete_missing(self, keep: set[str], folder: str = "") -> int:
+        """Drop files below *folder* that are not in *keep*."""
         with self._lock:
             existing = {
                 r["relpath"]
                 for r in self._conn.execute("SELECT relpath FROM files").fetchall()
             }
-            gone = existing - keep
+            gone = {
+                p for p in existing - keep if not folder or p.startswith(folder + "/")
+            }
             if gone:
                 self._conn.executemany(
                     "DELETE FROM files WHERE relpath=?",
@@ -265,8 +276,18 @@ class GapIndex:
                 self._conn.commit()
             return len(gone)
 
-    def rebuild_folders(self, writable_map: dict[str, bool]) -> None:
-        """Aggregate file gaps into folders; parents include descendants."""
+    def rebuild_folders(
+        self, writable_map: dict[str, bool], partial: bool = False
+    ) -> None:
+        """Aggregate file gaps into folders; parents include descendants.
+
+        A *partial* scan did not visit every folder: keep what is known about the rest.
+        """
+        if partial:
+            writable_map = {
+                **{f["relpath"]: bool(f["is_writable"]) for f in self.list_folders()},
+                **writable_map,
+            }
         with self._lock:
             files = self._conn.execute(
                 """
@@ -353,14 +374,14 @@ class GapIndex:
                 )
             self._conn.commit()
 
-    def create_job(self) -> int:
+    def create_job(self, folder: str = "", full: bool = False) -> int:
         with self._lock:
             cur = self._conn.execute(
                 """
-                INSERT INTO jobs (status, total, done, skipped, started_at)
-                VALUES ('running', 0, 0, 0, ?)
+                INSERT INTO jobs (status, total, done, skipped, started_at, folder, full)
+                VALUES ('running', 0, 0, 0, ?, ?, ?)
                 """,
-                (utc_now(),),
+                (utc_now(), folder, int(full)),
             )
             self._conn.commit()
             return int(cur.lastrowid)
@@ -425,9 +446,50 @@ class GapIndex:
                 """
             ).fetchone()
             last = self._conn.execute(
-                "SELECT MAX(finished_at) FROM jobs WHERE status='done'"
+                "SELECT MAX(finished_at) FROM jobs WHERE status='done' AND folder=''"
             ).fetchone()[0]
         return {**dict(row), "last_scan": last}
+
+    def seconds_per_file(self) -> Optional[float]:
+        """Reading speed of the latest scan that really read many files."""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT (julianday(finished_at) - julianday(started_at)) * 86400.0
+                    / (done - skipped) AS seconds
+                FROM jobs
+                WHERE finished_at IS NOT NULL AND done - skipped >= 200 AND skipped * 2 <= done
+                ORDER BY id DESC LIMIT 1
+                """
+            ).fetchone()
+        return row["seconds"] if row else None
+
+    def gap_counts(self, query: GapQuery) -> dict:
+        """Photos and gaps in scope; the gap filter itself is ignored."""
+        scope = replace(
+            query, missing_exif=False, missing_date=False, missing_gps=False, missing_make=False
+        )
+        where, params = self._file_where(scope)
+        with self._lock:
+            row = self._conn.execute(
+                f"""
+                SELECT COUNT(*) AS photos,
+                    COALESCE(SUM(has_date = 0), 0) AS date,
+                    COALESCE(SUM(has_gps = 0), 0) AS gps,
+                    COALESCE(SUM(has_make = 0), 0) AS make,
+                    COALESCE(SUM(has_exif = 0), 0) AS exif
+                FROM files{where}
+                """,
+                params,
+            ).fetchone()
+        return dict(row)
+
+    def files_per_folder(self, query: GapQuery) -> dict[str, int]:
+        """Number of matching files directly inside each folder."""
+        where, params = self._file_where(query)
+        with self._lock:
+            rows = self._conn.execute(f"SELECT relpath FROM files{where}", params).fetchall()
+        return Counter(row["relpath"].rpartition("/")[0] for row in rows)
 
     def list_folders(self, query: GapQuery | None = None) -> list[dict]:
         with self._lock:

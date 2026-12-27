@@ -10,7 +10,7 @@ from typing import Callable, Optional
 
 from src.core.exiftool import SCAN_TAGS, ExifToolWrapper
 from src.core.gap_index import FileRow, GapIndex, root_of, utc_now
-from src.core.paths import walk_photos
+from src.core.paths import resolve_folder, walk_photos
 from src.core.utils import IMAGE_EXTS
 from src.core.writable import is_writable_dir
 
@@ -132,18 +132,24 @@ class GapScanner:
         job["eta_seconds"] = _eta_seconds(job)
         return job
 
-    def start(self) -> int:
+    def start(self, folder: str = "", full: bool = False) -> int:
+        """Scan everything or only *folder*; *full* also re-reads unchanged files."""
+        base = self.photos_dir.resolve()
+        target = resolve_folder(base, folder)
+        if folder and not target.is_dir():
+            raise ValueError("Diesen Ordner gibt es nicht mehr.")
+        folder = "" if target == base else target.relative_to(base).as_posix()
         with self._lock:
             if self.is_running():
                 raise ScanInProgress("Ein Scan läuft bereits.")
             self._cancel.clear()
             with self._refresh_lock:
                 self._edited.clear()
-            job_id = self.index.create_job()
+            job_id = self.index.create_job(folder, full)
             self._job_id = job_id
             self._thread = threading.Thread(
                 target=self._run,
-                args=(job_id,),
+                args=(job_id, folder, full),
                 name="gap-scanner",
                 daemon=True,
             )
@@ -222,18 +228,19 @@ class GapScanner:
             )
         return rows
 
-    def _run(self, job_id: int) -> None:
+    def _run(self, job_id: int, folder: str, full: bool) -> None:
         try:
-            self._scan(job_id)
+            self._scan(job_id, folder, full)
         except Exception as exc:
             logger.exception("Gap scan failed")
             self.index.update_job(
                 job_id, status="error", error=str(exc), finished=True
             )
 
-    def _scan(self, job_id: int) -> None:
+    def _scan(self, job_id: int, folder: str = "", full: bool = False) -> None:
         photos_dir = self.photos_dir.resolve()
-        files, folders = walk_photos(photos_dir, self.extensions)
+        start_dir = photos_dir / folder
+        files, folders = walk_photos(start_dir, self.extensions, photos_dir)
         total = len(files)
         self.index.update_job(job_id, total=total)
 
@@ -304,7 +311,8 @@ class GapScanner:
             size = stat.st_size
             writable = writable_for(abs_path.parent) and os.access(abs_path, os.W_OK)
             fingerprint = known.get(relpath)
-            if fingerprint and fingerprint[0] == mtime and fingerprint[1] == size:
+            unchanged = fingerprint and fingerprint[:2] == (mtime, size)
+            if unchanged and not full:
                 if int(writable) != fingerprint[2]:
                     self.index.update_writable(relpath, writable)
                 skipped += 1
@@ -327,15 +335,16 @@ class GapScanner:
         # Ensure every walked folder (even empty) is in writable_cache
         if not self._cancel.is_set() and photos_dir.is_dir():
             writable_for(photos_dir)
-            for folder in folders:
+            for visited in folders:
                 if self._cancel.is_set():
                     break
-                writable_for(folder)
+                writable_for(visited)
 
         if not self._cancel.is_set():
-            self.index.delete_missing(seen)
+            self.index.delete_missing(seen, folder)
 
-        self.index.rebuild_folders(writable_cache)
+        partial = bool(folder) or self._cancel.is_set()
+        self.index.rebuild_folders(writable_cache, partial)
         status = "cancelled" if self._cancel.is_set() else "done"
         self.index.update_job(
             job_id,

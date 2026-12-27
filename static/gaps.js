@@ -1,123 +1,116 @@
-function formatEta(seconds) {
-  if (seconds == null || seconds < 0) return "";
-  const minutes = Math.max(1, Math.round(Number(seconds) / 60));
-  if (minutes < 60) return `ca. ${minutes} Min. verbleibend`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest ? `ca. ${hours} Std. ${rest} Min. verbleibend` : `ca. ${hours} Std. verbleibend`;
+// Lückenfinder: Scan starten und verfolgen, Auswahl an den Editor geben.
+const $ = (id) => document.getElementById(id);
+const scanButtons = [...document.querySelectorAll("[data-scan], #scan-full")];
+let polling = false;
+
+function duration(seconds) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} Min.`;
+  return `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`;
 }
 
-function renderJob(job) {
-  const progress = document.getElementById("scan-progress");
-  const label = document.getElementById("scan-label");
-  const startBtn = document.getElementById("scan-start");
-  const cancelBtn = document.getElementById("scan-cancel");
-  const errorEl = document.getElementById("scan-error");
-  if (!progress || !label) return job;
+function when(iso) {
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+  const today = date.toDateString() === new Date().toDateString();
+  return `${today ? "heute" : `am ${date.toLocaleDateString("de-AT")}`} um ${time} Uhr`;
+}
 
-  const running = Boolean(job && job.running);
-  const total = Number(job && job.total) || 0;
-  const done = Number(job && job.done) || 0;
-  const status = (job && job.status) || "idle";
-  progress.max = total > 0 ? total : 1;
-  progress.value = total > 0 ? done : 0;
+const count = (n) => Number(n || 0).toLocaleString("de-DE");
 
-  if (!job || !job.id) {
-    label.textContent = "Noch kein Scan";
-  } else if (running) {
-    const eta = formatEta(job.eta_seconds);
-    label.textContent = eta
-      ? `Scan läuft: ${done} / ${total} – ${eta}`
-      : `Scan läuft: ${done} / ${total}`;
-  } else if (status === "cancelled") {
-    label.textContent = `Abgebrochen (${done} / ${total})`;
-  } else if (status === "error") {
-    label.textContent = "Scan fehlgeschlagen";
-  } else if (status === "done") {
-    label.textContent = `Fertig: ${done} Dateien, ${job.skipped || 0} übersprungen`;
-  } else {
-    label.textContent = status;
+function describe(job) {
+  if (!job.id) return "Noch kein Scan";
+  const scope = job.folder ? ` (nur ${job.folder_label})` : "";
+  if (job.running) {
+    const eta = job.eta_seconds ? `, noch etwa ${duration(job.eta_seconds)}` : "";
+    return job.total ? `${count(job.done)} von ${count(job.total)} geprüft${eta}${scope}` : `Suche Fotos …${scope}`;
   }
+  if (job.status === "error") return `Scan fehlgeschlagen${scope}`;
+  if (job.status !== "done") return `Abgebrochen nach ${count(job.done)} von ${count(job.total)} Fotos${scope}`;
+  return `Zuletzt geprüft ${when(job.finished_at)}${scope}: ` +
+    `${count(job.done - job.skipped)} gelesen, ${count(job.skipped)} unverändert`;
+}
 
-  if (startBtn) startBtn.disabled = running;
-  if (cancelBtn) cancelBtn.disabled = !running;
-  if (errorEl) {
-    if (job && job.error) {
-      errorEl.hidden = false;
-      errorEl.textContent = job.error;
-    } else {
-      errorEl.hidden = true;
-      errorEl.textContent = "";
+function render(job) {
+  $("scan-label").textContent = describe(job);
+  const progress = $("scan-progress");
+  progress.hidden = !job.running;
+  if (job.total) Object.assign(progress, { max: job.total, value: job.done });
+  else progress.removeAttribute("value"); // läuft ohne bekanntes Ende
+  $("scan-cancel").hidden = !job.running;
+  scanButtons.forEach((button) => { button.disabled = Boolean(job.running); });
+  showError(job.running ? "" : job.error);
+}
+
+function showError(text) {
+  $("scan-error").textContent = text || "";
+  $("scan-error").hidden = !text;
+}
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  let job;
+  do {
+    try {
+      job = await api("/gaps/status");
+      render(job);
+    } catch (error) {
+      // Kurze Ausfälle übergehen, der Scan läuft am Server weiter.
+      job = { running: true };
+      showError(error.message);
+    }
+    if (job.running) await new Promise((resolve) => setTimeout(resolve, 1500));
+  } while (job.running);
+  polling = false;
+  if (job.status !== "error") window.location.reload();
+}
+
+async function scan(folder, full = false) {
+  try {
+    await api("/gaps/scan", { body: { folder, full } });
+  } catch (error) {
+    const job = await api("/gaps/status").catch(() => ({}));
+    if (!job.running) {
+      showError(error.message);
+      return;
     }
   }
-  return job;
+  poll();
 }
 
-async function fetchStatus() {
-  const res = await fetch("/gaps/status");
-  if (res.status === 401) window.location.reload(); // Sitzung abgelaufen
-  if (!res.ok) return null;
-  return renderJob(await res.json());
-}
-
-let pollTimer = null;
-function startPolling() {
-  if (pollTimer) return;
-  pollTimer = setInterval(async () => {
-    const job = await fetchStatus();
-    if (job && !job.running) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-      if (job.status === "done") window.location.reload();
-    }
-  }, 1500);
-}
-
-async function startScan() {
-  const res = await fetch("/gaps/scan", { method: "POST" });
-  const body = await res.json().catch(() => ({}));
-  if (res.status === 409) {
-    startPolling();
+function openSelected() {
+  const boxes = [...document.querySelectorAll(".gap-select:checked")];
+  const folders = new Set(boxes.map((box) => box.dataset.subdir));
+  if (folders.size !== 1) {
+    showError(boxes.length ? "Bitte nur Dateien aus demselben Ordner auswählen." : "Bitte Dateien auswählen.");
     return;
   }
-  if (!res.ok) {
-    renderJob({ status: "error", error: body.error || "Scan konnte nicht starten", running: false });
-    return;
-  }
-  await fetchStatus();
-  startPolling();
+  const params = new URLSearchParams({ subdir: boxes[0].dataset.subdir, selected: boxes[0].dataset.name });
+  boxes.forEach((box) => params.append("checked", box.dataset.name));
+  window.location.href = `/?${params}`;
 }
 
-async function cancelScan() {
-  await fetch("/gaps/scan/cancel", { method: "POST" });
-  await fetchStatus();
-}
-
-document.addEventListener("DOMContentLoaded", async () => {
-  const startBtn = document.getElementById("scan-start");
-  const cancelBtn = document.getElementById("scan-cancel");
-  const openBtn = document.getElementById("open-selected");
-  if (startBtn) startBtn.addEventListener("click", startScan);
-  if (cancelBtn) cancelBtn.addEventListener("click", cancelScan);
-  if (openBtn) openBtn.addEventListener("click", openSelectedInEditor);
-  const job = await fetchStatus();
-  if (job && job.running) startPolling();
+document.querySelectorAll("[data-scan]").forEach((button) => {
+  button.addEventListener("click", () => scan(button.dataset.scan));
+});
+$("scan-full").addEventListener("click", () => $("full-dialog").showModal());
+$("full-cancel").addEventListener("click", () => $("full-dialog").close());
+$("full-start").addEventListener("click", () => {
+  $("full-dialog").close();
+  scan("", true);
+});
+$("scan-cancel").addEventListener("click", async () => {
+  $("scan-cancel").disabled = true;
+  await api("/gaps/scan/cancel", { method: "POST" }).catch(() => {}); // schon fertig
+  $("scan-cancel").disabled = false;
+});
+$("open-selected")?.addEventListener("click", openSelected);
+document.addEventListener("click", (event) => {
+  const menu = document.querySelector(".menu");
+  if (!menu.contains(event.target) || event.target.closest(".menu div")) menu.open = false;
 });
 
-function openSelectedInEditor() {
-  const boxes = Array.from(document.querySelectorAll(".gap-select:checked"));
-  if (!boxes.length) {
-    window.alert("Bitte beschreibbare Dateien auswählen.");
-    return;
-  }
-  const subdirs = new Set(boxes.map((box) => box.dataset.subdir || ""));
-  if (subdirs.size > 1) {
-    window.alert("Bitte nur Dateien aus demselben Ordner auswählen.");
-    return;
-  }
-  const params = new URLSearchParams();
-  params.set("subdir", boxes[0].dataset.subdir || "");
-  params.set("selected", boxes[0].dataset.name || "");
-  boxes.forEach((box) => params.append("checked", box.dataset.name || ""));
-  window.location.href = "/?" + params.toString();
-}
+const job = JSON.parse($("scan").dataset.job);
+render(job);
+if (job.running) poll();

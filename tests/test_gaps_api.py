@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.gap_index import GapIndex
-from src.core.gap_scanner import GapScanner
+from src.core.gap_scanner import GapScanner, row_from_meta
 from src.web import main
 
 
@@ -86,7 +86,13 @@ def test_gaps_html_nav_and_filters(tmp_path, monkeypatch):
         assert 'href="/gaps"' in home.text
         assert "Lückenfinder" in home.text
 
-        page = client.get("/gaps")
+        # Ohne Angaben zeigt die Seite die Ordner mit Fotos ohne Datum.
+        start = client.get("/gaps").text
+        assert 'href="/?subdir=dir1%2Fsub&amp;gap=date"' in start
+        assert "1 von 1" in start and "Ansehen" in start
+        assert "ohne Ort" in start and "a.jpg" not in start
+
+        page = client.get("/gaps", params={"view": "files"})
         assert page.status_code == 200
         assert "EXIF-Lückenfinder" in page.text
         assert "dir1/a.jpg" in page.text
@@ -115,23 +121,56 @@ def test_gaps_html_nav_and_filters(tmp_path, monkeypatch):
         assert "dir1/sub/b.jpg" in text
         assert "dir2/c.jpg" not in text
 
-        html_filtered = client.get("/gaps", params={"writable": "ro"})
+        html_filtered = client.get("/gaps", params={"writable": "ro", "view": "files"})
         assert "dir1/sub/b.jpg" in html_filtered.text
         assert "dir2/c.jpg" not in html_filtered.text
         assert "nur lesen" in html_filtered.text
         assert 'class="gap-select"' not in html_filtered.text
 
-        writable_page = client.get("/gaps")
-        assert 'class="gap-select"' in writable_page.text
-        assert "Auswahl im Editor öffnen" in writable_page.text
-        assert "ohne GPS" in page.text
-        assert "/?subdir=dir1" in page.text
+        assert 'class="gap-select"' in page.text
+        assert "Auswahl im Editor öffnen" in page.text
+
+        # Zählt je Ordner nur die Fotos direkt darin, größte Lücke zuerst.
+        gps = client.get("/gaps", params={"missing_gps": "1", "prefix": "dir1"}).text
+        assert gps.count("1 von 1") == 2
+        assert 'data-scan="dir1"' in gps
+        many = client.get("/gaps", params={"missing_gps": "1", "min_count": "2"}).text
+        assert "Kein Ordner passt" in many
+        assert client.get("/gaps", params={"page": "99", "missing_gps": "1"}).status_code == 200
 
         status = client.get("/gaps/status")
         assert status.status_code == 200
         assert "running" in status.json()
         assert "eta_seconds" in status.json()
 
+    index.close()
+
+
+def test_photo_in_the_root_and_page_past_the_end(tmp_path, monkeypatch):
+    index = _seeded_scanner(tmp_path, monkeypatch)
+    index.upsert_files([row_from_meta("oben.jpg", 1.0, 1, True, {})])
+    with TestClient(main.app) as client:
+        assert "Hauptordner" in client.get("/gaps").text
+        page = client.get("/gaps", params={"view": "files", "page": "99"}).text
+        assert "oben.jpg" in page and "dir1/a.jpg" in page
+    index.close()
+
+
+def test_scan_rejects_folders_it_must_not_touch(tmp_path, monkeypatch):
+    photos = tmp_path / "photos"
+    (photos / "dir1" / "library").mkdir(parents=True)
+    (photos / "dir1" / "library" / ".immich").touch()
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    monkeypatch.setattr(main, "gap_scanner", GapScanner(index, FakeExif(), photos))
+    with TestClient(main.app) as client:
+        for folder, status in (("..", 400), ("dir1/weg", 400), ("dir1/library", 403)):
+            answer = client.post("/gaps/scan", json={"folder": folder})
+            assert answer.status_code == status and answer.json()["error"]
+        assert index.latest_job() is None
+        assert client.post("/gaps/scan", json={"folder": "dir1", "full": True}).status_code == 200
+        main.gap_scanner._thread.join(timeout=5)
+        job = client.get("/gaps/status").json()
+        assert (job["folder"], job["full"], job["status"]) == ("dir1", 1, "done")
     index.close()
 
 

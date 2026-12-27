@@ -1,4 +1,5 @@
 """Tests for the SQLite gap index."""
+import sqlite3
 from datetime import datetime
 
 from src.core.gap_index import (
@@ -212,4 +213,26 @@ def test_iter_files_yields_in_batches(tmp_path):
     index.upsert_files([_row(f"dir1/{i:03d}.jpg") for i in range(5)])
     paths = [row["relpath"] for row in index.iter_files(GapQuery(), batch_size=2)]
     assert paths == [f"dir1/{i:03d}.jpg" for i in range(5)]
+    index.close()
+
+
+def test_database_from_an_older_version_is_upgraded(tmp_path):
+    path = tmp_path / "gaps.sqlite"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL,"
+        " total INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0,"
+        " skipped INTEGER NOT NULL DEFAULT 0, error TEXT, started_at TEXT, finished_at TEXT)"
+    )
+    old.execute(
+        "INSERT INTO jobs (status, total, done, started_at, finished_at) VALUES"
+        " ('done', 1000, 1000, '2026-12-27T10:00:00+00:00', '2026-12-27T10:01:40+00:00')"
+    )
+    old.commit()
+    old.close()
+    index = GapIndex(path)
+    assert index.totals()["last_scan"] == "2026-12-27T10:01:40+00:00"
+    assert round(index.seconds_per_file(), 3) == 0.1
+    index.create_job("dir1", True)
+    assert index.latest_job()["folder"] == "dir1"
     index.close()

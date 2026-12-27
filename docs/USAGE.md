@@ -112,34 +112,39 @@ noch änderbar. Weitere Namen lassen sich über `EXCLUDE_DIRS` sperren
 
 ## 6. Lückenfinder
 
-Über die Navigation **Lückenfinder** (oder direkt `/gaps`) findest du Dateien und Ordner, denen Metadaten fehlen – ohne 100.000 Thumbnails zu laden.
+Über die Navigation **Lückenfinder** (oder direkt `/gaps`) findest du Ordner und Dateien, denen Metadaten fehlen.
 
 ### Scan
 
-1. **Scan starten** indexiert alle unterstützten Bilder unter `PHOTOS_DIR` (bzw. `dir1`–`dir3` im Container).
-2. Der Fortschritt zeigt erledigt/gesamt und eine grobe Restzeit (ETA). **Abbrechen** stoppt den Lauf; bereits gelesene Dateien bleiben im Index.
-3. Ein zweiter Scan überspringt unveränderte Dateien (`Pfad + mtime + Größe`). Schreibbarkeit wird trotzdem neu geprüft.
-4. Der erste Lauf über ~100.000 Dateien dauert grob **15–60 Minuten** (NAS langsamer, SSD schneller). Rescans danach Minuten.
-5. Der Index liegt **nicht** im Fotoordner, sondern unter `~/.config/exiftool-gui/gaps.sqlite` bzw. `EXIFTOOL_CONFIG_DIR` (Docker-Volume `exiftool_config`).
+| Aktion | Wirkung |
+|---|---|
+| **Nach Änderungen suchen** | Liest neue und geänderte Fotos, erkennbar an Änderungszeit und Größe. Der erste Lauf liest alles. |
+| **Diesen Ordner scannen** | Dasselbe nur für den links gewählten Ordner samt Unterordnern, z. B. nach dem Kopieren neuer Fotos. |
+| **Mehr → Alles neu einlesen** | Liest auch unveränderte Fotos noch einmal. Nur nötig, wenn Werte nicht zu den Fotos passen. |
 
-### Filter
+- Rechne beim ersten Lauf auf einem NAS mit 1 bis 2 Minuten je 1000 Fotos. Spätere Läufe sind viel kürzer.
+- **Abbrechen** behält bereits gelesene Fotos. „Nach Änderungen suchen“ macht danach dort weiter,
+  „Alles neu einlesen“ beginnt von vorn.
+- Es läuft immer nur ein Scan. Startet der tägliche Scan (`SCAN_TIME`) währenddessen, entfällt er.
+- Der Index liegt **nicht** im Fotoordner, sondern unter `~/.config/exiftool-gui/gaps.sqlite` bzw. `EXIFTOOL_CONFIG_DIR` (Docker-Volume `exiftool_config`).
+
+### Ansicht
+
+- Die vier Zahlen oben zeigen, wie vielen Fotos Datum, Ort, Kamera oder EXIF ganz fehlen. Ein Klick wählt die Lücke.
+- **Ordner** listet Ordner mit solchen Fotos, die meisten zuerst. **Bearbeiten** öffnet den Editor, bei Datum und
+  Ort gleich gefiltert. Gezählt werden nur Fotos direkt im Ordner, der Ordnerbaum links zählt Unterordner mit.
+- **Dateien** listet die einzelnen Fotos. Angehakte Dateien aus demselben Ordner öffnet
+  **Auswahl im Editor öffnen** gemeinsam. Nur lesbare Dateien haben keinen Haken.
+- **Mehr → Als CSV exportieren** schreibt die gefilterte Dateiliste inkl. Spalte `writable`.
+
+### Weitere Filter
 
 | Filter | Wirkung |
 |---|---|
-| Lücken | Kein EXIF-Block, kein Datum, kein GPS, keine Kamera – kombinierbar (AND). |
-| Pfad | Wurzel `dir1`–`dir3` und/oder Ordnerpräfix. |
-| Typ | Dateiendung, z. B. `jpg`. |
-| Datum | EXIF-Aufnahmedatum **oder** Dateisystem-mtime, von/bis. |
-| Schreibbarkeit | alle / nur beschreibbar / nur lesen. |
-| Ordner-Schwelle | Mindestanzahl oder Mindestanteil betroffener Dateien. |
-
-### Treffer
-
-- Ordnerbaum mit Badges wie `42/120 ohne GPS` und Schloss **nur lesen**.
-- Paginierte Dateiliste (keine Thumbnail-Grid über den ganzen Bestand).
-- **Im Editor** öffnet den bestehenden Editor (`/?subdir=…&selected=…`).
-- Beschreibbare Dateien im **selben Ordner** können per Checkbox markiert und mit **Auswahl im Editor öffnen** übernommen werden. Read-only-Treffer haben keine Checkbox.
-- **CSV exportieren** schreibt die gefilterte Liste inkl. Spalte `writable`.
+| Es fehlt alles Angehakte | Mehrere Lücken gleichzeitig, z. B. Datum und Ort. |
+| Zeitraum | Aufnahmedatum **oder** Dateidatum, von/bis. |
+| Dateien | Dateiendung, z. B. `jpg`, und Schreibbarkeit. |
+| Nur Ordner mit mindestens | Anzahl oder Anteil betroffener Fotos. |
 
 ### Read-only
 
