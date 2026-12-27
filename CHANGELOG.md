@@ -19,7 +19,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Editor und Scan nutzen getrennte ExifTool-Prozesse und blockieren weder sich noch `/health`.
 - Doppelt eingebundene Foto-Verzeichnisse erscheinen nur einmal.
 - Bearbeitete Dateien werden im Lückenfinder sofort aktualisiert; Ordnerzahlen folgen beim nächsten Scan.
-- ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, `-fast2`) statt eines Subprocess pro Datei.
+- ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
 - Drehen löschte sämtliche EXIF-Daten und komprimierte das Bild neu.

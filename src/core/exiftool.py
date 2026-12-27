@@ -38,9 +38,12 @@ SCAN_TAGS = [
     "ExifByteOrder",
 ]
 
-# Stay-open defaults: numeric values, skip MakerNotes. No -G so existing
-# unprefixed keys (DateTimeOriginal, GPSLatitude, …) stay unchanged.
-COMMON_ARGS = ["-n", "-fast2"]
+# Stay-open defaults: numeric values. No -G so existing unprefixed keys
+# (DateTimeOriginal, GPSLatitude, …) stay unchanged.
+COMMON_ARGS = ["-n"]
+# Skips MakerNotes and trailers. Reads only: writing must see the whole file,
+# otherwise ExifTool fails on PNG ("Error writing output file").
+READ_ARGS = ["-fast2"]
 
 
 def _normalize_tags(tags: list[str]) -> list[str]:
@@ -93,7 +96,7 @@ class ExifToolWrapper:
         if not paths:
             return []
         tag_names = _normalize_tags(tags if tags is not None else BASIC_TAGS)
-        return self._read_json(lambda helper: helper.get_tags(paths, tag_names))
+        return self._read_json(lambda helper: helper.get_tags(paths, tag_names, READ_ARGS))
 
     def _read_json(self, query: Callable[[ExifToolHelper], list[dict]]) -> list[dict]:
         """Run a read; keep partial results when single files fail."""
@@ -112,7 +115,7 @@ class ExifToolWrapper:
 
     def read_groups(self, paths: list[str], tags: list[str]) -> dict[str, dict]:
         """Return {path: {"Group:Tag": value}} for every place a tag is stored."""
-        args = ["-G1", "-a", *(f"-{tag}" for tag in tags), *paths]
+        args = [*READ_ARGS, "-G1", "-a", *(f"-{tag}" for tag in tags), *paths]
         rows = self._read_json(lambda helper: helper.execute_json(*args))
         by_path = {str(Path(row["SourceFile"])): row for row in rows}
         result = {}
