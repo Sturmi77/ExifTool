@@ -70,7 +70,8 @@ def visible_subdirs(folder: Path, base: Path) -> list[Path]:
     result: list[Path] = []
     seen: set[tuple[int, int]] = set()
     is_root = folder.resolve() == base.resolve()
-    for entry in sorted(folder.iterdir()):
+    # Echte Ordner vor Symlinks: os.walk folgt Symlinks nicht.
+    for entry in sorted(folder.iterdir(), key=lambda p: (p.is_symlink(), p)):
         if entry.name.startswith(".") or not entry.is_dir():
             continue
         if _blocks(entry, excluded):
@@ -82,11 +83,29 @@ def visible_subdirs(folder: Path, base: Path) -> list[Path]:
                 continue
             seen.add(key)
         result.append(entry)
-    return result
+    return sorted(result)
 
 
-def walk_photos(base: Path, extensions: set[str]) -> tuple[list[Path], list[Path]]:
-    """Return (image files, visited folders), skipping blocked trees."""
+def _link_allowed(path: Path, root: Path) -> bool:
+    """Symlinks must lead to a file that is itself inside the allowed folders."""
+    if not path.is_symlink():
+        return True
+    target = path.resolve()
+    return (
+        target.is_file()
+        and target.is_relative_to(root)
+        and not is_blocked(target.parent, root)
+    )
+
+
+def walk_photos(
+    base: Path, extensions: set[str], root: Path | None = None
+) -> tuple[list[Path], list[Path]]:
+    """Return (image files, visited folders), skipping blocked trees.
+
+    *root* is the photo root if *base* is only a part of it.
+    """
+    root = (root or base).resolve()
     files: list[Path] = []
     folders: list[Path] = []
     if not base.is_dir() or (base / IMMICH_MARKER).is_file():
@@ -108,6 +127,8 @@ def walk_photos(base: Path, extensions: set[str]) -> tuple[list[Path], list[Path
         files.extend(
             current / name
             for name in filenames
-            if not name.startswith(".") and Path(name).suffix.lower() in extensions
+            if not name.startswith(".")
+            and Path(name).suffix.lower() in extensions
+            and _link_allowed(current / name, root)
         )
     return files, folders

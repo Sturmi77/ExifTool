@@ -15,7 +15,7 @@ from src.core.gap_index import GapIndex, default_db_path
 from src.core.gap_scanner import GapScanner
 from src.core.immich import Immich, ImmichError, LibraryRefresher
 from src.core.nightly import DailyTask, parse_time
-from src.core.paths import PathBlocked, resolve_file, resolve_folder, visible_subdirs
+from src.core.paths import PathBlocked, is_blocked, resolve_file, resolve_folder, visible_subdirs
 from src.core.photo_editor import ROTATABLE, Change, PhotoEditor
 from src.core.photo_import import PhotoImport
 from src.core.places import Places
@@ -189,8 +189,10 @@ def index(
     subdir = ""
     msg = str(exc)
 
-  subdirs = [path.name for path in visible_subdirs(folder, base)]
-  files = _list_images(folder)
+  # Auch das Foto-Verzeichnis selbst kann gesperrt sein.
+  blocked = is_blocked(folder, base)
+  subdirs = [] if blocked else [path.name for path in visible_subdirs(folder, base)]
+  files = [] if blocked else _list_images(folder)
   breadcrumb = _breadcrumb(subdir)
   if gap and photo_import:
     names = photo_import.store.gap_names(_rel(folder), gap)
@@ -202,13 +204,13 @@ def index(
     parent_subdir = "/".join([p for p in subdir.split("/") if p][:-1])
 
   preview_file = None
-  if selected:
+  if selected and not blocked:
     preview_file = resolve_file(folder, selected)
   if preview_file is None and files:
     preview_file = files[0]
 
   rel_files = [f.name for f in files]
-  folder_writable = is_writable_dir(folder)
+  folder_writable = not blocked and is_writable_dir(folder)
   checked_names = []
   if folder_writable:
     wanted = set(checked)

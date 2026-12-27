@@ -4,6 +4,7 @@ from datetime import datetime
 IMAGE_EXTS = {
     ".jpg", ".jpeg", ".png", ".tiff", ".tif", ".heic", ".raw",
     ".cr2", ".nef", ".arw", ".dng", ".orf", ".rw2",
+    ".heif", ".avif", ".webp", ".gif",
 }
 
 

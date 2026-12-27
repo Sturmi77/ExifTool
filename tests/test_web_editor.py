@@ -129,6 +129,16 @@ def test_blocked_and_outside_folders_are_refused(client, fake_exiftool, tmp_path
     assert fake_exiftool.writes == 0
 
 
+def test_blocked_photo_root_shows_nothing(client):
+    base = main.BASE_PHOTOS_DIR
+    (base / ".immich").touch()
+    Image.new("RGB", (8, 8)).save(base / "geheim.jpg")
+    page = client.get("/", params={"selected": "geheim.jpg"})
+    assert page.status_code == 200 and "gesperrt" in page.text
+    assert 'class="file ' not in page.text
+    assert not [h for h in links(page) if "subdir=dir1" in h or "geheim" in h]
+
+
 def test_rotate_journals_and_refuses_other_formats(client, fake_exiftool):
     where = {"subdir": f"dir1/{FOLDER}", "file": FILE, "direction": "ccw"}
     assert client.post("/rotate", json=where).json()["ok"] is True

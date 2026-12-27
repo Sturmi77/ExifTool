@@ -27,6 +27,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- WebP, GIF, HEIF und AVIF lassen sich bearbeiten und erscheinen im Lückenfinder.
 - Schreibende Anfragen von fremden Webseiten werden abgelehnt.
 - Der Editor lädt beim Blättern, Drehen und Schreiben nicht mehr neu; Auswahl und Eingaben bleiben erhalten.
 - GPS wird nur noch als vollständiges Paar aus Breite und Länge geschrieben.
@@ -38,6 +39,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- „Datum stimmt bereits“ gilt nur noch, wenn alle geschriebenen Datumsfelder übereinstimmen.
+- Beim Blättern lassen sich Ort und Datum des vorigen Fotos nicht mehr versehentlich übernehmen.
+- Gleichzeitige Änderungen oder ein laufender Scan hinterlassen keine alten Werte im Lückenfinder.
+- Ein gesperrtes Foto-Verzeichnis zeigt auch im Editor keine Datei- und Ordnernamen mehr.
+- Ein Symlink im Foto-Verzeichnis verdrängt den echten Ordner nicht mehr aus dem Scan.
+- Scan und Import folgen Datei-Symlinks nur noch innerhalb der erlaubten Ordner.
+- Die Import-Prüfung liest je Portion nur die betroffenen Einträge statt der ganzen Datenbank.
 - GPS südlich des Äquators bzw. westlich von Greenwich verlor in vorhandenen XMP-Feldern das Vorzeichen.
 - Drehen löschte sämtliche EXIF-Daten und komprimierte das Bild neu.
 - Ordner und Dateien mit `&`, `#`, `+`, `%` oder Apostroph funktionieren in Links, Vorschau und nach dem Speichern.

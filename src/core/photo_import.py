@@ -18,7 +18,7 @@ from src.core.utils import IMAGE_EXTS, parse_exif_date
 logger = logging.getLogger(__name__)
 
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp", ".mts", ".m2ts"}
-MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS | {".gif", ".webp", ".heif", ".avif"}
+MEDIA_EXTS = IMAGE_EXTS | VIDEO_EXTS
 PORTION = 50
 MAX_FAILURES = 3
 
@@ -63,6 +63,13 @@ class ImportStore:
 
     def all(self) -> dict[str, dict]:
         return {r["relpath"]: r for r in self._query("SELECT * FROM files ORDER BY relpath")}
+
+    def get(self, relpaths) -> dict[str, dict]:
+        """Only the given files, at most one portion."""
+        rels = list(relpaths)
+        marks = ",".join("?" * len(rels))
+        rows = self._query(f"SELECT * FROM files WHERE relpath IN ({marks})", rels)
+        return {row["relpath"]: row for row in rows}
 
     def save(self, rows: list[dict]) -> None:
         """Store freshly read files; the known asset stays for comparison."""
@@ -230,7 +237,7 @@ class PhotoImport:
             raise FileNotFoundError(f"Import-Ordner nicht gefunden: {self.subdir}")
         paths = {
             path.relative_to(self.base).as_posix(): path
-            for path in sorted(walk_photos(folder, MEDIA_EXTS)[0])
+            for path in sorted(walk_photos(folder, MEDIA_EXTS, self.base)[0])
         }
         self._state["total"] = len(paths)
         self.store.delete(set(self.store.all()) - set(paths))
@@ -245,7 +252,7 @@ class PhotoImport:
             self._state["done"] += len(portion)
 
     def _read(self, paths: dict[str, Path]) -> None:
-        known = self.store.all()
+        known = self.store.get(paths)
         prints = {rel: fingerprint(path) for rel, path in paths.items()}
         stale = [rel for rel in paths if known.get(rel, {}).get("fingerprint") != prints[rel]]
         if not stale:
@@ -281,7 +288,7 @@ class PhotoImport:
         self.store.save(rows)
 
     def _compare(self, rels: set[str]) -> None:
-        rows = [row for rel, row in self.store.all().items() if rel in rels]
+        rows = list(self.store.get(rels).values())
         existing = self.immich.existing(sorted({row["sha1"] for row in rows}))
         for row in rows:
             match = existing.get(row["sha1"])

@@ -10,6 +10,7 @@ const PREVIEW_PORTION = 200;
 
 let current = Math.max(0, items.findIndex((item) => item.dataset.name === document.body.dataset.selected));
 let currentMeta = {};
+let metaRequest = 0;
 let photoVersion = 0;
 let zoom = null;
 let map = null;
@@ -77,8 +78,18 @@ function renderMeta(meta) {
     }));
 }
 
+// Bis die Werte da sind, darf nichts vom vorigen Foto übernommen werden.
+function clearMeta() {
+  currentMeta = {};
+  $("meta").classList.add("loading");
+  document.querySelectorAll("[data-rotate], #take-gps, #take-date").forEach((b) => { b.disabled = true; });
+  showPhotoOnMap();
+}
+
 async function loadMeta() {
   const name = items[current].dataset.name;
+  const request = ++metaRequest;
+  clearMeta();
   let data;
   let failure = null;
   try {
@@ -87,8 +98,9 @@ async function loadMeta() {
     data = { meta: {}, can_rotate: false };
     failure = error.message;
   }
-  if (items[current].dataset.name !== name) return; // schon weitergeblättert
+  if (request !== metaRequest) return; // schon weitergeblättert oder neu geladen
   currentMeta = data.meta;
+  $("meta").classList.remove("loading");
   renderMeta(data.meta);
   if (failure) $("meta").append(el("tr", {}, el("td", { className: "error", textContent: failure })));
   document.querySelectorAll("[data-rotate]").forEach((b) => { b.disabled = !data.can_rotate; });

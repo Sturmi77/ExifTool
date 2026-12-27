@@ -6,7 +6,8 @@ import pytest
 from tests.fake_immich import FakeImmich
 
 from src.core.immich import Immich, ImmichDenied, ImmichError, LibraryRefresher, parse_path_map
-from src.core.photo_import import ImportStore, PhotoImport
+from src.core.photo_import import MEDIA_EXTS, VIDEO_EXTS, ImportStore, PhotoImport
+from src.core.utils import IMAGE_EXTS
 
 
 @pytest.fixture
@@ -108,6 +109,31 @@ def test_check_finds_gaps_and_uploads_nothing(server, job):
     assert (sub["total"], sub["no_date"], sub["no_gps"]) == (1, 0, 0)
     assert job.store.gap_names("dir1", "date") == {"2016-07-17 17.48.28.jpg"}
     assert job.store.ready() == {"ready": 2, "undated": 1, "changed": 0}
+
+
+def test_every_counted_gap_can_be_edited():
+    assert MEDIA_EXTS - VIDEO_EXTS == IMAGE_EXTS
+
+
+def test_check_reads_only_the_current_portion(job, folder, monkeypatch):
+    for i in range(120):
+        (folder / f"{i}.mp4").write_bytes(str(i).encode())
+    calls = []
+    original = job.store.all
+    monkeypatch.setattr(job.store, "all", lambda: calls.append(1) or original())
+    assert run(job, False)["done"] == 123
+    assert len(calls) == 1
+    assert len(original()) == 123
+
+
+def test_import_ignores_links_leaving_the_photo_folder(job, folder, server):
+    (folder.parent.parent / "geheim.jpg").write_bytes(b"geheim")
+    try:
+        (folder / "link.jpg").symlink_to(folder.parent.parent / "geheim.jpg")
+    except OSError:
+        pytest.skip("Symlinks nicht erlaubt")
+    run(job, True, include_undated=True)
+    assert "link.jpg" not in {u["name"] for u in server.uploads}
 
 
 def test_handover_leaves_undated_until_wanted(server, job, folder):
