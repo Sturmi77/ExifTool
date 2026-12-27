@@ -5,6 +5,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Editor markiert Fotos ohne Datum oder Ort und zeigt auf Wunsch nur diese.
 - Großansicht des angezeigten Fotos.
 - Koordinaten lassen sich in die Ortssuche eingeben, Lieblingsorte mit einem Klick wählen.
 - Import-Ansicht (`/import`): Import-Ordner prüfen, Lücken im Editor schließen und neue Dateien an Immich übergeben.

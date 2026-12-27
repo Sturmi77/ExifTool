@@ -465,6 +465,26 @@ progress {
   outline-offset: -5px;
 }
 
+.filters {
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.flags {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* Klicks gehen durch die Markierung auf das Foto. */
+.grid .flags {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
 .grid .file-check {
   position: absolute;
   z-index: 1;
@@ -1083,6 +1103,16 @@ button.over:disabled {
   .file-list.grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
+  }
+
+  .grid .flags {
+    top: 4px;
+    right: 4px;
+  }
+
+  .grid .flags .badge {
+    padding: 0 0.35rem;
+    font-size: 0.68rem;
   }
 
   .grid .file-link span,

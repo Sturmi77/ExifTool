@@ -9,6 +9,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.change_log import ChangeLog
+from src.core.gap_index import GapIndex
+from src.core.gap_scanner import GapScanner, row_from_meta
 from src.core.photo_editor import PhotoEditor
 from src.core.places import Places
 from src.web import main
@@ -73,6 +75,30 @@ def test_static_files_carry_their_version(client):
         assets = [h for h in links(client.get(path)) if h.startswith("/static/")]
         assert assets and all("?v=" in h for h in assets)
         assert all(client.get(h).status_code == 200 for h in assets)
+
+
+def test_gaps_come_from_the_index_or_the_file(client, tmp_path, monkeypatch, fake_exiftool):
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    monkeypatch.setattr(main, "gap_scanner", GapScanner(index, fake_exiftool, main.BASE_PHOTOS_DIR))
+    folder = main.BASE_PHOTOS_DIR / "dir1" / FOLDER
+    fake_exiftool.data[str(folder / FILE)] = {"ExifIFD:DateTimeOriginal": "2020:01:01 10:00:00"}
+    request = {"subdir": f"dir1/{FOLDER}", "files": [FILE, "z.png", "weg.jpg"]}
+    expected = [{"name": FILE, "date": False, "gps": True}, {"name": "z.png", "date": True, "gps": True}]
+    # Auch ohne Schreibrecht und ohne vorherigen Scan
+    monkeypatch.setattr(main, "is_writable_dir", lambda path: False)
+    assert client.post("/api/gaps", json=request).json()["items"] == expected
+
+    stat = (folder / "z.png").stat()
+    meta = {"DateTimeOriginal": "2020:01:01 10:00:00", "GPSLatitude": 1.0, "GPSLongitude": 2.0}
+    index.upsert_files([row_from_meta(f"dir1/{FOLDER}/z.png", stat.st_mtime, stat.st_size, True, meta)])
+    expected[1].update(date=False, gps=False)
+    assert client.post("/api/gaps", json=request).json()["items"] == expected
+    # Von aussen geaendert: der Index gilt nicht mehr
+    (folder / "z.png").write_bytes(b"neu")
+    expected[1].update(date=True, gps=True)
+    assert client.post("/api/gaps", json=request).json()["items"] == expected
+    assert client.post("/api/gaps", json={"subdir": "../..", "files": ["x.jpg"]}).status_code == 400
+    index.close()
 
 
 def test_preview_writes_nothing_then_apply_and_undo(client, fake_exiftool):

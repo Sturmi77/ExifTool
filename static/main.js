@@ -7,6 +7,8 @@ const items = [...document.querySelectorAll("#file-list .file")];
 const checks = items.map((item) => item.querySelector(".file-check"));
 const APPLY_PORTION = 25;
 const PREVIEW_PORTION = 200;
+const GAP_PORTION = 50;
+const GAPS = { date: ["Ohne Datum", "kein Datum"], gps: ["Ohne Ort", "kein Ort"] };
 
 let current = Math.max(0, items.findIndex((item) => item.dataset.name === document.body.dataset.selected));
 let currentMeta = {};
@@ -19,6 +21,9 @@ let photoMarker = null;
 let places = [];
 let placeName = "";
 let nameRequest = 0;
+let filter = "";
+let gapRequest = 0;
+const gaps = new Map(); // Dateiname -> { date, gps, request }
 const phone = window.matchMedia("(max-width: 760px)");
 
 // ── Meldungen ──────────────────────────────────────────────────────────────
@@ -40,6 +45,7 @@ function showMessage(text, { error = false, batch = null } = {}) {
         showMessage(error.message, { error: true, batch });
       }
       refreshPhotos();
+      loadGaps();
     });
     box.append(button);
   }
@@ -174,12 +180,93 @@ function show(index) {
   item.scrollIntoView({ block: "nearest" });
   const name = item.dataset.name;
   $("preview-name").textContent = name;
-  $("prev").disabled = current === 0;
-  $("next").disabled = current === items.length - 1;
+  updateSteps();
   history.replaceState(null, "", `/?${new URLSearchParams({ subdir, selected: name })}`);
   loadImage();
   loadMeta();
   showNameDate();
+}
+
+const isShown = (index) => !items[index].hidden;
+
+// Nächstes sichtbares Foto in dieser Richtung, sonst -1.
+function neighbour(step) {
+  let index = current + step;
+  while (index >= 0 && index < items.length && !isShown(index)) index += step;
+  return index < items.length ? index : -1;
+}
+
+function updateSteps() {
+  $("prev").disabled = neighbour(-1) < 0;
+  $("next").disabled = neighbour(1) < 0;
+}
+
+// ── Lücken ─────────────────────────────────────────────────────────────────
+// Portionen, damit große Ordner die übrigen Abfragen nicht aufhalten.
+async function loadGaps(names = items.map((item) => item.dataset.name)) {
+  const request = ++gapRequest;
+  names.forEach((name) => gaps.set(name, { ...gaps.get(name), request }));
+  let failure = "";
+  try {
+    for (const files of portions(names, GAP_PORTION)) {
+      for (const { name, date, gps } of (await api("/api/gaps", { body: { subdir, files } })).items) {
+        // Eine neuere Abfrage nach dem Schreiben hat Vorrang.
+        if (gaps.get(name).request === request) gaps.set(name, { date, gps, request });
+      }
+      renderFlags();
+    }
+  } catch (error) {
+    failure = `Lücken nicht lesbar: ${error.message}`;
+  }
+  if (failure) filter = "";
+  renderFilters(failure);
+  applyFilter();
+}
+
+function renderFlags() {
+  items.forEach((item) => {
+    const gap = gaps.get(item.dataset.name);
+    item.querySelector(".flags").replaceChildren(...Object.entries(GAPS)
+      .filter(([key]) => gap?.[key])
+      .map(([, [, text]]) => el("span", { className: "badge", textContent: text })));
+  });
+}
+
+function renderFilters(failure) {
+  document.querySelectorAll("[data-filter]").forEach((button) => {
+    const key = button.dataset.filter;
+    if (!key) return;
+    const count = [...gaps.values()].filter((gap) => gap[key]).length;
+    button.textContent = failure ? GAPS[key][0] : `${GAPS[key][0]} ${count}`;
+    button.disabled = Boolean(failure) || (count === 0 && filter !== key);
+  });
+  $("filter-note").textContent = failure;
+}
+
+// Ausgeblendete Fotos werden abgewählt, damit nichts Unsichtbares geschrieben wird.
+function applyFilter() {
+  document.querySelectorAll("[data-filter]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+  });
+  items.forEach((item, i) => {
+    item.hidden = Boolean(filter) && !gaps.get(item.dataset.name)?.[filter];
+    if (item.hidden && checks[i]) checks[i].checked = false;
+  });
+  updateSelection();
+  updateSteps();
+  const empty = items.every((item) => item.hidden);
+  if (empty) $("filter-note").textContent = "Hier fehlt nichts mehr.";
+  else if (!isShown(current)) show(neighbour(1) >= 0 ? neighbour(1) : neighbour(-1));
+}
+
+function initFilters() {
+  $("filters").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-filter]");
+    if (!button) return;
+    filter = button.dataset.filter;
+    renderFilters("");
+    applyFilter();
+  });
 }
 
 // Immich liest die geänderten Dateien im Hintergrund neu ein.
@@ -249,8 +336,10 @@ function updateSelection() {
   if (!writable) return;
   const count = selectedNames().length;
   const all = $("select-all");
-  all.checked = count === items.length;
-  all.indeterminate = count > 0 && count < items.length;
+  const shown = items.filter((item) => !item.hidden).length;
+  all.checked = count > 0 && count === shown;
+  all.indeterminate = count > 0 && count < shown;
+  all.disabled = shown === 0;
   const badge = $("selected-count");
   badge.textContent = count === 0 ? "Nichts ausgewählt"
     : count === 1 ? "1 Foto ausgewählt" : `${count} Fotos ausgewählt`;
@@ -266,7 +355,7 @@ function initList() {
     if (event.target.matches(".file-check")) {
       if (event.shiftKey && anchor !== null) {
         const [from, to] = [Math.min(anchor, index), Math.max(anchor, index)];
-        for (let i = from; i <= to; i++) checks[i].checked = event.target.checked;
+        for (let i = from; i <= to; i++) if (isShown(i)) checks[i].checked = event.target.checked;
       }
       anchor = index;
       updateSelection();
@@ -277,7 +366,7 @@ function initList() {
     }
   });
   $("select-all")?.addEventListener("change", (event) => {
-    checks.forEach((check) => { check.checked = event.target.checked; });
+    checks.forEach((check, i) => { check.checked = event.target.checked && isShown(i); });
     updateSelection();
   });
   $("view-toggle").addEventListener("click", () => setGrid(!$("file-list").classList.contains("grid")));
@@ -291,9 +380,9 @@ function initList() {
     }
     if (event.target.closest("input:not(.file-check), select, textarea, #map")) return;
     if (event.key === " " && event.target.closest("button, summary")) return;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") show(current + 1);
-    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") show(current - 1);
-    else if (event.key === " " && writable) {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") show(neighbour(1));
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") show(neighbour(-1));
+    else if (event.key === " " && writable && isShown(current)) {
       checks[current].checked = !checks[current].checked;
       updateSelection();
     } else return;
@@ -443,6 +532,7 @@ async function write(change, names) {
   if (changed) reportImmich();
   openSheet(false);
   refreshPhotos();
+  loadGaps(names);
   showNameDate();
 }
 
@@ -624,8 +714,8 @@ if (items.length) {
     img.hidden = true;
     $("preview-missing").hidden = false;
   });
-  $("prev").addEventListener("click", () => show(current - 1));
-  $("next").addEventListener("click", () => show(current + 1));
+  $("prev").addEventListener("click", () => show(neighbour(-1)));
+  $("next").addEventListener("click", () => show(neighbour(1)));
   document.querySelectorAll("[data-rotate]").forEach((button) => {
     button.addEventListener("click", () => rotate(button.dataset.rotate));
   });
@@ -635,6 +725,10 @@ if (items.length) {
     $("keep-date").checked = true;
     setDateMode("filename");
   }
+  initFilters();
   updateSelection();
   show(current);
+  // Aus dem Import kommend gleich nur die betroffenen Fotos zeigen.
+  filter = document.body.dataset.gap;
+  loadGaps();
 }

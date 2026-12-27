@@ -61,6 +61,12 @@
       {% endif %}
 
       {% if files %}
+        <div class="chips filters" id="filters" role="group" aria-label="Fotos filtern">
+          <button type="button" data-filter="" aria-pressed="true">Alle</button>
+          <button type="button" data-filter="date" aria-pressed="false" disabled>Ohne Datum …</button>
+          <button type="button" data-filter="gps" aria-pressed="false" disabled>Ohne Ort …</button>
+          <span id="filter-note" class="hint" role="status"></span>
+        </div>
         <ul id="file-list" class="file-list grid">
           {% for f in files %}
             <li class="file {% if f == selected %}current{% endif %}" data-name="{{ f }}">
@@ -71,6 +77,7 @@
                 <img class="file-thumb" loading="lazy" alt="" data-src="/thumb?size=240&amp;subdir={{ subdir | urlencode }}&amp;file={{ f | urlencode }}" />
                 <span>{{ f }}</span>
               </a>
+              <span class="flags"></span>
             </li>
           {% endfor %}
         </ul>

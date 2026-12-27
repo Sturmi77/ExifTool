@@ -165,6 +165,26 @@ class GapScanner:
             }
             self.index.upsert_files(self._read_rows(rels, writable, exiftool))
 
+    def gaps(
+        self, base: Path, paths: list[Path], exiftool: ExifToolWrapper
+    ) -> dict[Path, tuple[bool, bool]]:
+        """path -> (date missing, GPS missing); reads only what the index lacks."""
+        base = base.resolve()
+        rels = {str(path): path.relative_to(base).as_posix() for path in paths}
+        known = self.index.lookup(list(rels.values()))
+        result = {}
+        unread = {}
+        for path in paths:
+            row = known.get(rels[str(path)])
+            stat = path.stat()
+            if row and (row["mtime"], row["size"]) == (stat.st_mtime, stat.st_size):
+                result[path] = (not row["has_date"], not row["has_gps"])
+            else:
+                unread[str(path)] = True
+        for row in self._read_rows(rels, unread, exiftool):
+            result[base / row.relpath] = (not row.has_date, not row.has_gps)
+        return result
+
     @staticmethod
     def _read_rows(
         rels: dict[str, str], writable: dict[str, bool], exiftool: ExifToolWrapper

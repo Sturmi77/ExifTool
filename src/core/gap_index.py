@@ -192,6 +192,15 @@ class GapIndex:
             ).fetchall()
         return {r["relpath"]: (r["mtime"], r["size"], int(r["writable"])) for r in rows}
 
+    def lookup(self, relpaths: list[str]) -> dict[str, sqlite3.Row]:
+        """Indexed rows of a few files by relpath."""
+        marks = ",".join("?" * len(relpaths))
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM files WHERE relpath IN ({marks})", relpaths
+            ).fetchall()
+        return {row["relpath"]: row for row in rows}
+
     def upsert_files(self, rows: Iterable[FileRow]) -> None:
         payload = [
             (
