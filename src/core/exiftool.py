@@ -168,12 +168,13 @@ class ExifToolWrapper:
                 f"-CreateDate={date}",
                 f"-ModifyDate={date}",
             ]
+        # Mit Vorzeichen: EXIF speichert den Betrag plus Ref, XMP nur den Wert.
         if lat:
             ref = "S" if float(lat) < 0 else "N"
-            args += [f"-GPSLatitude={abs(float(lat))}", f"-GPSLatitudeRef={ref}"]
+            args += [f"-GPSLatitude={float(lat)}", f"-GPSLatitudeRef={ref}"]
         if lon:
             ref = "W" if float(lon) < 0 else "E"
-            args += [f"-GPSLongitude={abs(float(lon))}", f"-GPSLongitudeRef={ref}"]
+            args += [f"-GPSLongitude={float(lon)}", f"-GPSLongitudeRef={ref}"]
 
         self._write([*args, *files])
 

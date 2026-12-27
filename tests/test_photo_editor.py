@@ -255,9 +255,15 @@ def test_real_gps_keeps_sign(tmp_path, log, real_exiftool, name, gps, with_xmp):
     assert editor.apply(base, [path], Change(gps=gps)).error is None
     row = real_exiftool.read_metadata(str(path))
     assert (row["GPSLatitude"], row["GPSLongitude"]) == pytest.approx(gps, abs=1e-5)
-    stored = real_exiftool.read_groups([str(path)], ["GPSLatitude"])[str(path)]
+    stored = real_exiftool.read_groups(
+        [str(path)], ["GPSLatitude", "GPSLongitude", "GPSLatitudeRef", "GPSLongitudeRef"]
+    )[str(path)]
+    assert stored["GPS:GPSLatitude"] == pytest.approx(abs(gps[0]), abs=1e-5)
+    assert stored["GPS:GPSLatitudeRef"] == ("S" if gps[0] < 0 else "N")
+    assert stored["GPS:GPSLongitudeRef"] == ("W" if gps[1] < 0 else "E")
     if with_xmp:
         assert stored["XMP-exif:GPSLatitude"] == pytest.approx(gps[0], abs=1e-5)
+        assert stored["XMP-exif:GPSLongitude"] == pytest.approx(gps[1], abs=1e-5)
 
 
 def test_real_filename_date_and_shift(tmp_path, log, real_exiftool):

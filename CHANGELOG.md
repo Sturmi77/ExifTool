@@ -32,6 +32,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- GPS südlich des Äquators bzw. westlich von Greenwich verlor in vorhandenen XMP-Feldern das Vorzeichen.
 - Drehen löschte sämtliche EXIF-Daten und komprimierte das Bild neu.
 - Ordner und Dateien mit `&`, `#`, `+`, `%` oder Apostroph funktionieren in Links, Vorschau und nach dem Speichern.
 - Pfadprüfung akzeptierte Nachbarordner mit gleichem Namensanfang (z. B. `/photos_alt`).
