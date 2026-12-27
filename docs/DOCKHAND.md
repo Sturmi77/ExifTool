@@ -61,14 +61,17 @@ kein `mkdir` notwendig. Es liegt auf Synology unter:
 
 ### 3. Config Set anlegen
 
-In Dockhand unter **Settings → Config Sets** — nur zwei Variablen nötig:
+In Dockhand unter **Settings → Config Sets**:
 
 ```
-NOVNC_PORT=6080
-PHOTOS_DIR=/volume1/photos
+WEB_PORT=6080
+PHOTOS_DIR_1=/volume1/photo/import
+PHOTOS_DIR_2=/volume1/photo/Fotos
+PHOTOS_DIR_3=/volume1/photo/Kamera-Uploads
 ```
 
-> `STACK_DATA_DIR` wird nicht mehr benötigt!
+> Nur die Ordner einbinden, die bearbeitet werden sollen. Liegt in einem davon
+> ein von Immich verwalteter Ordner, sperrt ihn die App zusätzlich von sich aus.
 
 ### 4. Webhook für Auto-Sync (optional)
 

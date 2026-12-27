@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.core.gap_index import GapIndex
+from src.core.gap_index import GapIndex, GapQuery
 from src.core.gap_scanner import GapScanner, row_from_meta, walk_images
 
 
@@ -136,3 +136,19 @@ def test_eta_seconds_from_progress():
     assert eta is not None and eta > 0
     assert _eta_seconds({"running": False, "done": 10, "total": 100, "started_at": started}) is None
     assert _eta_seconds({"running": True, "done": 0, "total": 100, "started_at": started}) is None
+
+
+def test_refresh_updates_only_known_files(tmp_path):
+    photos = (tmp_path / "photos").resolve()
+    known, unknown = photos / "dir1" / "a.jpg", photos / "dir1" / "neu.jpg"
+    _jpg(known)
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    scanner = GapScanner(index, FakeExif(), photos, writable_fn=lambda p: True)
+    scanner._scan(index.create_job())
+    _jpg(unknown)
+    edited = FakeExif({str(known): {"DateTimeOriginal": "2024:01:01 00:00:00"}})
+    scanner.refresh(photos, [known, unknown], edited)
+    rows = {r["relpath"]: r for r in index.iter_files(GapQuery())}
+    assert list(rows) == ["dir1/a.jpg"]
+    assert rows["dir1/a.jpg"]["has_date"] == 1
+    index.close()

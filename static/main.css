@@ -385,3 +385,20 @@ button:disabled {
 .button-link:hover {
   background: #eef3ff;
 }
+
+.inline-form {
+  display: inline;
+  margin-left: 0.5rem;
+}
+
+.history {
+  margin: 0.5rem 1.5rem 1.5rem;
+}
+
+.history .value-old {
+  color: #8b1a1a;
+}
+
+.history .value-new {
+  color: #245c35;
+}

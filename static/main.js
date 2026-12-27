@@ -221,15 +221,6 @@ async function searchPlace() {
   }
 }
 
-function navigate(subdir) {
-  window.location.href = '/?subdir=' + encodeURIComponent(subdir);
-}
-
-function navigateSelected(subdir, file) {
-  const url = '/?subdir=' + encodeURIComponent(subdir || '') + '&selected=' + encodeURIComponent(file);
-  window.location.href = url;
-}
-
 window.addEventListener("DOMContentLoaded", () => {
   initDateBinding();
   initMap();

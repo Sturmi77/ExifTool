@@ -2,16 +2,30 @@
 
 Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgehalten.
 
-## [0.3.0] – 2026-09-09
+## [Unreleased]
 
 ### Added
+- Verlauf (`/history`): Vor jeder Änderung werden die alten Werte gespeichert. Änderungen lassen sich pro Vorgang rückgängig machen; seither erneut geänderte Dateien bleiben dabei unberührt.
+- Von Immich verwaltete Ordner (Markierungsdatei `.immich`) sind gesperrt: nicht sichtbar, nicht gescannt, nicht änderbar. Weitere Ordnernamen über `EXCLUDE_DIRS`.
+- Anzeigenamen für `dir1`–`dir3` über `PHOTOS_LABEL_1`–`3`.
+- Tests laufen in GitHub Actions mit echtem ExifTool, inklusive Start des Docker-Images.
 - EXIF-Lückenfinder (`/gaps`): Hintergrund-Scan über den Foto-Bestand, SQLite-Index (WAL), Filter nach Lücken-Typ, Datum, Pfad, Dateityp und Schreibbarkeit (Issue #10).
 - Ordneraggregation mit Lücken-Quote, paginierte Trefferliste, CSV-Export inkl. Spalte `writable`.
 - Read-only-Erkennung pro Ordner (NAS, Docker `:ro`, Dateirechte) mit Schloss-Badge und deaktivierten Schreibaktionen.
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Drehen ist verlustfrei und ändert nur noch das EXIF-Orientierungs-Tag (JPEG).
+- Editor und Scan nutzen getrennte ExifTool-Prozesse und blockieren weder sich noch `/health`.
+- Doppelt eingebundene Foto-Verzeichnisse erscheinen nur einmal.
+- Bearbeitete Dateien werden im Lückenfinder sofort aktualisiert; Ordnerzahlen folgen beim nächsten Scan.
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, `-fast2`) statt eines Subprocess pro Datei.
+
+### Fixed
+- Drehen löschte sämtliche EXIF-Daten und komprimierte das Bild neu.
+- Ordner und Dateien mit `&`, `#`, `+`, `%` oder Apostroph funktionieren in Links, Vorschau und nach dem Speichern.
+- Pfadprüfung akzeptierte Nachbarordner mit gleichem Namensanfang (z. B. `/photos_alt`).
+- Ungültige Koordinaten werden abgelehnt, Komma als Dezimaltrenner ist erlaubt.
 
 ## [0.2.0] – 2026-04-16
 

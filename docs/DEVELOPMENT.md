@@ -38,7 +38,8 @@ uvicorn src.web.main:app --reload --port 8000
 pytest tests/ -v
 ```
 
-> `test_exiftool_available` wird übersprungen wenn ExifTool nicht installiert ist.
+> Tests mit echtem ExifTool werden ohne Installation übersprungen. In GitHub Actions
+> (`tests.yml`) sind sie über `REQUIRE_EXIFTOOL=1` Pflicht.
 
 ---
 
@@ -66,6 +67,9 @@ src/
 │   └── gaps.py          # Lückenfinder: HTML, JSON, CSV, Scan-API
 └── core/
     ├── exiftool.py      # Persistenter PyExifTool-Wrapper (stay_open)
+    ├── photo_editor.py  # Schreiben mit Protokoll, Drehen, Rückgängig
+    ├── change_log.py    # SQLite-Protokoll der alten und neuen Werte
+    ├── paths.py         # Pfadprüfung, gesperrte Ordner, doppelte Mounts
     ├── gap_index.py     # SQLite-WAL-Index (files/folders/jobs)
     ├── gap_scanner.py   # Hintergrund-Walk + Batch-Reads
     ├── writable.py      # Read-only-Erkennung pro Ordner

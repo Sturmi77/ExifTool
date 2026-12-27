@@ -1,49 +1,57 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
-import urllib.parse
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
 from src.core.gap_index import GapIndex, default_db_path
 from src.core.gap_scanner import GapScanner
+from src.core.paths import PathBlocked, resolve_file, resolve_folder, visible_subdirs
+from src.core.photo_editor import ROTATABLE, PhotoEditor
 from src.core.utils import IMAGE_EXTS
 from src.core.writable import is_writable_dir
 from src.web.gaps import create_gaps_router
 
 import io
+import logging
 import os
+import tempfile
 
 from PIL import Image, ImageOps
 
+logger = logging.getLogger(__name__)
+
 BASE_PHOTOS_DIR = Path(os.environ.get("PHOTOS_DIR", "/photos")).resolve()
 
-# Echte Ordnernamen fuer dir1/dir2/dir3 aus Env lesen (letztes Pfadsegment)
+# Anzeigenamen fuer dir1/dir2/dir3: PHOTOS_LABEL_n, sonst letztes Pfadsegment
 DIR_LABELS: dict[str, str] = {}
 for _i in range(1, 4):
+    _label = os.environ.get(f"PHOTOS_LABEL_{_i}", "").strip()
     _val = os.environ.get(f"PHOTOS_DIR_{_i}", "").strip()
-    if _val:
-        DIR_LABELS[f"dir{_i}"] = Path(_val).name
+    if _label or _val:
+        DIR_LABELS[f"dir{_i}"] = _label or Path(_val).name
 
 def _photo_root_labels() -> dict[str, str]:
-    """Wurzel-Namen für den Lückenfinder: Env-Labels oder gemountete dir1–3."""
-    if DIR_LABELS:
-        return DIR_LABELS
-    labels: dict[str, str] = {}
-    if BASE_PHOTOS_DIR.is_dir():
-        for child in sorted(BASE_PHOTOS_DIR.iterdir()):
-            if child.is_dir() and not child.name.startswith("."):
-                labels[child.name] = child.name
-    return labels
+    """Sichtbare Wurzelordner mit Anzeigenamen (doppelte Mounts nur einmal)."""
+    return {
+        child.name: DIR_LABELS.get(child.name, child.name)
+        for child in visible_subdirs(BASE_PHOTOS_DIR, BASE_PHOTOS_DIR)
+    }
 
 
 exiftool = ExifToolWrapper()
 gap_index = GapIndex(default_db_path())
-gap_scanner = GapScanner(gap_index, exiftool, BASE_PHOTOS_DIR)
+# Eigener ExifTool-Prozess, damit ein Scan den Editor nicht aufhaelt.
+scan_exiftool = ExifToolWrapper()
+gap_scanner = GapScanner(gap_index, scan_exiftool, BASE_PHOTOS_DIR)
+change_log = ChangeLog(default_db_path("changes.sqlite"))
+editor = PhotoEditor(exiftool, change_log)
 
 
 @asynccontextmanager
@@ -51,7 +59,9 @@ async def _lifespan(_app: FastAPI):
     yield
     gap_scanner.cancel()
     gap_index.close()
+    change_log.close()
     exiftool.close()
+    scan_exiftool.close()
 
 
 app = FastAPI(title="ExifTool GUI (Web)", lifespan=_lifespan)
@@ -61,7 +71,7 @@ app.include_router(create_gaps_router(lambda: gap_scanner, templates, _photo_roo
 
 
 @app.get("/health", include_in_schema=False)
-async def health() -> dict:
+def health() -> dict:
   job = gap_index.latest_job() or {}
   return {
     "status": "ok",
@@ -71,11 +81,21 @@ async def health() -> dict:
   }
 
 
-def _safe_join(base: Path, sub: str) -> Path:
-  target = (base / sub).resolve() if sub else base.resolve()
-  if not str(target).startswith(str(base)):
-    raise ValueError("Pfad liegt ausserhalb des Foto-Verzeichnisses")
-  return target
+def _editor_url(subdir: str = "", **params) -> str:
+  query = {"subdir": subdir, **{k: v for k, v in params.items() if v not in (None, "")}}
+  return "/?" + urlencode(query)
+
+
+def _redirect(url: str) -> RedirectResponse:
+  return RedirectResponse(url=url, status_code=303)
+
+
+def _refresh_index(paths: list[Path]) -> None:
+  """Lueckenfinder nachziehen; die Aenderung selbst ist da schon geschrieben."""
+  try:
+    gap_scanner.refresh(BASE_PHOTOS_DIR, paths, exiftool)
+  except Exception:
+    logger.exception("Index konnte nicht aktualisiert werden")
 
 
 def _rel(path: Path) -> str:
@@ -83,14 +103,6 @@ def _rel(path: Path) -> str:
     return path.relative_to(BASE_PHOTOS_DIR).as_posix()
   except ValueError:
     return ""
-
-
-def _list_subdirs(folder: Path) -> list:
-  if not folder.is_dir():
-    return []
-  return sorted(
-    e.name for e in folder.iterdir() if e.is_dir() and not e.name.startswith(".")
-  )
 
 
 def _list_images(folder: Path) -> list:
@@ -106,46 +118,44 @@ def _list_images(folder: Path) -> list:
 def _breadcrumb(subdir: str) -> list:
   crumbs = [{"label": "Basis", "path": ""}]
   parts = [p for p in subdir.split("/") if p]
+  labels = _photo_root_labels() if parts else {}
   accumulated = ""
   for part in parts:
     accumulated = f"{accumulated}/{part}" if accumulated else part
     # Echten Anzeigenamen verwenden falls vorhanden (z.B. dir1 -> photo)
-    label = _photo_root_labels().get(part, part)
+    label = labels.get(part, part) if accumulated == part else part
     crumbs.append({"label": label, "path": accumulated})
   return crumbs
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index(
+def index(
   request: Request,
   subdir: str = "",
   selected: Optional[str] = None,
   msg: str = "",
+  batch: Optional[int] = None,
   checked: List[str] = Query(default=[]),
 ):
   base = BASE_PHOTOS_DIR
   try:
-    folder = _safe_join(base, subdir)
-  except ValueError:
+    folder = resolve_folder(base, subdir)
+  except ValueError as exc:
     folder = base
     subdir = ""
-    msg = "Ungultiger Pfad - auf Basisverzeichnis zuruckgesetzt."
+    msg = str(exc)
 
-  subdirs = _list_subdirs(folder)
+  subdirs = [path.name for path in visible_subdirs(folder, base)]
   files = _list_images(folder)
   breadcrumb = _breadcrumb(subdir)
 
   parent_subdir = None
   if subdir:
-    parent_path = folder.parent
-    if str(parent_path).startswith(str(base)):
-      parent_subdir = _rel(parent_path)
+    parent_subdir = "/".join([p for p in subdir.split("/") if p][:-1])
 
   preview_file = None
   if selected:
-    candidate = (folder / selected).resolve()
-    if candidate.exists() and str(candidate).startswith(str(folder)):
-      preview_file = candidate
+    preview_file = resolve_file(folder, selected)
   if preview_file is None and files:
     preview_file = files[0]
 
@@ -193,35 +203,42 @@ async def index(
       "prev_file": prev_file,
       "next_file": next_file,
       "message": msg,
+      "batch": batch,
+      "can_rotate": preview_file is not None and preview_file.suffix.lower() in ROTATABLE,
       "folder_writable": folder_writable,
       "checked_names": checked_names,
     },
   )
 
 
+def _path_error(exc: ValueError) -> JSONResponse:
+  status = 403 if isinstance(exc, PathBlocked) else 400
+  return JSONResponse({"error": str(exc)}, status_code=status)
+
+
 @app.get("/browse", response_class=JSONResponse)
-async def browse(subdir: str = ""):
+def browse(subdir: str = ""):
   base = BASE_PHOTOS_DIR
   try:
-    folder = _safe_join(base, subdir)
-  except ValueError:
-    return JSONResponse({"error": "invalid path"}, status_code=400)
+    folder = resolve_folder(base, subdir)
+  except ValueError as exc:
+    return _path_error(exc)
   return {
     "subdir": _rel(folder),
-    "subdirs": _list_subdirs(folder),
+    "subdirs": [path.name for path in visible_subdirs(folder, base)],
     "files": [f.name for f in _list_images(folder)],
   }
 
 
 @app.get("/thumb")
-async def thumb(subdir: str, file: str):
+def thumb(subdir: str, file: str):
   """Return a JPEG thumbnail for the given file."""
   base = BASE_PHOTOS_DIR
-  file = urllib.parse.unquote_plus(file)
-  subdir = urllib.parse.unquote_plus(subdir)
-  folder = _safe_join(base, subdir)
-  path = (folder / file).resolve()
-  if not path.is_file() or not str(path).startswith(str(folder)):
+  try:
+    path = resolve_file(resolve_folder(base, subdir), file)
+  except ValueError as exc:
+    return _path_error(exc)
+  if path is None:
     return JSONResponse({"error": "not found"}, status_code=404)
 
   try:
@@ -239,15 +256,18 @@ async def thumb(subdir: str, file: str):
 
 
 @app.post("/rotate", response_class=JSONResponse)
-async def rotate(
+def rotate(
   subdir: str = Form(""),
   file: str = Form(""),
   direction: str = Form("cw"),
 ):
   base = BASE_PHOTOS_DIR
-  folder = _safe_join(base, subdir)
-  path = (folder / file).resolve()
-  if not path.is_file() or not str(path).startswith(str(folder)):
+  try:
+    folder = resolve_folder(base, subdir)
+    path = resolve_file(folder, file)
+  except ValueError as exc:
+    return _path_error(exc)
+  if path is None:
     return JSONResponse({"error": "not found"}, status_code=404)
 
   if not is_writable_dir(folder):
@@ -257,29 +277,39 @@ async def rotate(
     )
 
   suffix = path.suffix.lower()
-  allowed = {".jpg", ".jpeg", ".jpe", ".jfif", ".heic", ".heif"}
-  if suffix not in allowed:
+  if suffix not in ROTATABLE:
     return JSONResponse(
-      {"error": f"rotate not supported for format {suffix}"},
+      {"error": f"Drehen wird für {suffix} nicht unterstützt."},
       status_code=400,
     )
 
-  angle = -90 if direction == "cw" else 90
-
   try:
-    img = Image.open(path)
-    img = ImageOps.exif_transpose(img)
-    img = img.rotate(angle, expand=True)
-    img.save(path, quality=90)
+    result = editor.rotate(base, path, direction)
   except Exception as exc:
     return JSONResponse({"error": f"rotate error: {exc}"}, status_code=500)
+  if result.error:
+    return JSONResponse({"error": result.error}, status_code=500)
 
-  return {"ok": True}
+  _refresh_index([path])
+  return {"ok": True, "batch": result.batch_id}
+
+
+def _coordinate(value: str, limit: int, label: str) -> Optional[str]:
+  """Dezimalgrad pruefen; Komma als Dezimaltrenner ist erlaubt."""
+  value = value.strip().replace(",", ".")
+  if not value:
+    return None
+  try:
+    number = float(value)
+  except ValueError:
+    number = float("nan")
+  if not abs(number) <= limit:
+    raise ValueError(f"{label} ist ungültig.")
+  return value
 
 
 @app.post("/apply", response_class=HTMLResponse)
-async def apply_metadata(
-  request: Request,
+def apply_metadata(
   subdir: str = Form(""),
   selected_files: List[str] = Form([]),
   exif_datetime: str = Form(""),
@@ -288,46 +318,81 @@ async def apply_metadata(
 ):
   base = BASE_PHOTOS_DIR
   try:
-    folder = _safe_join(base, subdir)
-  except ValueError:
-    folder = base
-    subdir = ""
+    folder = resolve_folder(base, subdir)
+  except ValueError as exc:
+    return _redirect(_editor_url(msg=str(exc)))
 
-  if not selected_files:
-    url = request.url_for("index")
-    return RedirectResponse(
-      url=f"{url}?subdir={subdir}&msg=Keine Dateien ausgewahlt.", status_code=303
-    )
+  files = [path for name in selected_files if (path := resolve_file(folder, name))]
+  if not files:
+    return _redirect(_editor_url(subdir, msg="Keine Dateien ausgewählt."))
 
   if not is_writable_dir(folder):
-    url = request.url_for("index")
-    return RedirectResponse(
-      url=f"{url}?subdir={subdir}&msg=Ordner ist nur lesbar – Metadaten koennen nicht geschrieben werden.",
-      status_code=303,
-    )
-
-  files = []
-  for name in selected_files:
-    p = (folder / name).resolve()
-    if str(p).startswith(str(folder)) and p.is_file():
-      files.append(str(p))
+    return _redirect(_editor_url(
+      subdir,
+      msg="Ordner ist nur lesbar – Metadaten können nicht geschrieben werden.",
+    ))
 
   date = exif_datetime.strip() or None
-  lat_val = lat.strip() or None
-  lon_val = lon.strip() or None
+  try:
+    lat_val = _coordinate(lat, 90, "Breitengrad")
+    lon_val = _coordinate(lon, 180, "Längengrad")
+  except ValueError as exc:
+    return _redirect(_editor_url(subdir, msg=str(exc)))
 
   if not any([date, lat_val, lon_val]):
-    url = request.url_for("index")
-    return RedirectResponse(
-      url=f"{url}?subdir={subdir}&msg=Keine Anderungen - bitte Datum oder GPS eingeben.",
-      status_code=303,
-    )
+    return _redirect(_editor_url(
+      subdir, msg="Keine Änderungen – bitte Datum oder GPS eingeben.",
+    ))
 
   try:
-    exiftool.write_metadata(files, date=date, lat=lat_val, lon=lon_val)
-    msg = f"{len(files)} Datei(en) aktualisiert."
-  except Exception as e:
-    msg = f"Fehler beim Schreiben der Metadaten: {e}"
+    result = editor.apply(base, files, date=date, lat=lat_val, lon=lon_val)
+  except Exception as exc:
+    logger.exception("Metadaten konnten nicht geschrieben werden")
+    return _redirect(_editor_url(subdir, msg=f"Fehler beim Schreiben der Metadaten: {exc}"))
 
-  url = request.url_for("index")
-  return RedirectResponse(url=f"{url}?subdir={subdir}&msg={msg}", status_code=303)
+  _refresh_index(files)
+  if result.error:
+    msg = f"Fehler: nur {result.changed} von {result.total} Datei(en) geändert. {result.error}"
+  else:
+    msg = f"{result.total} Datei(en) aktualisiert."
+  return _redirect(_editor_url(
+    subdir, msg=msg, batch=result.batch_id if result.changed else None,
+  ))
+
+
+HISTORY_PAGE_SIZE = 50
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history(request: Request, page: int = 1, batch: Optional[int] = None, msg: str = ""):
+  page = max(1, page)
+  batches, total = change_log.list_batches(
+    HISTORY_PAGE_SIZE, (page - 1) * HISTORY_PAGE_SIZE
+  )
+  return templates.TemplateResponse(
+    request=request,
+    name="history.html",
+    context={
+      "batches": batches,
+      "detail": change_log.get_batch(batch) if batch else None,
+      "page": page,
+      "pages": max(1, -(-total // HISTORY_PAGE_SIZE)),
+      "message": msg,
+      "temporary": change_log.db_path.is_relative_to(tempfile.gettempdir()),
+    },
+  )
+
+
+@app.post("/history/{batch_id}/undo", response_class=HTMLResponse)
+def undo(batch_id: int):
+  try:
+    result = editor.undo(BASE_PHOTOS_DIR, batch_id)
+  except LookupError as exc:
+    return _redirect("/history?" + urlencode({"msg": str(exc)}))
+  if result.restored:
+    _refresh_index(result.restored)
+  msg = f"{len(result.restored)} Datei(en) zurückgesetzt."
+  if result.skipped:
+    name, reason = result.skipped[0]
+    msg += f" {len(result.skipped)} übersprungen, z. B. {name}: {reason}."
+  return _redirect("/history?" + urlencode({"batch": batch_id, "msg": msg}))

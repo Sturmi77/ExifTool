@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>Verlauf – ExifTool GUI</title>
+  <link rel="stylesheet" href="/static/main.css" />
+  <script src="/static/history.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>ExifTool GUI <span class="subtitle">&#x2014; Verlauf</span></h1>
+    <nav class="app-nav">
+      <a href="/">Editor</a>
+      <a href="/gaps">Lückenfinder</a>
+      <a href="/history" class="current">Verlauf</a>
+    </nav>
+  </header>
+
+  {% if message %}<div class="message">{{ message }}</div>{% endif %}
+
+  <main class="history files">
+    {% if temporary %}
+      <p class="error">Das Konfigurationsverzeichnis ist nicht beschreibbar. Der Verlauf liegt nur temporär und geht beim Neustart verloren.</p>
+    {% endif %}
+
+    {% macro undo_button(id) %}
+      <form method="post" action="/history/{{ id }}/undo" class="inline-form">
+        <button type="submit">Rückgängig machen</button>
+      </form>
+    {% endmacro %}
+
+    {% if detail %}
+      <h2>
+        Änderung {{ detail.id }}: {{ detail.action }}
+        {% if detail.entries | rejectattr("undone_at") | list %}{{ undo_button(detail.id) }}{% endif %}
+      </h2>
+      {% if detail.error %}<p class="error">{{ detail.error }}</p>{% endif %}
+      <div class="file-table-scroll">
+        <table class="file-table">
+          <thead><tr><th>Datei</th><th>Feld</th><th>Vorher</th><th>Nachher</th><th>Stand</th></tr></thead>
+          <tbody>
+            {% for entry in detail.entries %}
+              {% set after = entry.after or {} %}
+              {% for key in (entry.before.keys() | list + after.keys() | list) | unique | sort %}
+                <tr>
+                  <td>{{ entry.relpath if loop.first else "" }}</td>
+                  <td>{{ key }}</td>
+                  <td class="value-old">{{ entry.before.get(key, "—") }}</td>
+                  <td class="value-new">{{ after.get(key, "—") }}</td>
+                  <td>{% if loop.first and entry.undone_at %}<span class="badge">zurückgesetzt</span>{% endif %}</td>
+                </tr>
+              {% else %}
+                <tr><td>{{ entry.relpath }}</td><td colspan="4">keine Werte</td></tr>
+              {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+
+    <h2>Alle Änderungen</h2>
+    {% if batches %}
+      <table class="file-table">
+        <thead><tr><th>Zeitpunkt</th><th>Änderung</th><th>Ordner</th><th>Dateien</th><th></th></tr></thead>
+        <tbody>
+          {% for b in batches %}
+            <tr>
+              <td><time datetime="{{ b.created_at }}">{{ b.created_at }}</time></td>
+              <td><a href="/history?batch={{ b.id }}&amp;page={{ page }}">{{ b.action }}</a>
+                {% if b.error %}<span class="badge badge-ro">mit Fehler</span>{% endif %}</td>
+              <td>{{ b.folder or "Basis" }}</td>
+              <td>{{ b.files }}</td>
+              <td>
+                {% if b.undone == b.files %}<span class="badge">zurückgesetzt</span>
+                {% else %}{% if b.undone %}<span class="badge">{{ b.undone }}/{{ b.files }} zurückgesetzt</span>{% endif %}{{ undo_button(b.id) }}{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if pages > 1 %}
+        <p class="pager">
+          {% if page > 1 %}<a href="/history?page={{ page - 1 }}">Neuere</a>{% endif %}
+          Seite {{ page }} / {{ pages }}
+          {% if page < pages %}<a href="/history?page={{ page + 1 }}">Ältere</a>{% endif %}
+        </p>
+      {% endif %}
+    {% else %}
+      <p>Noch keine Änderungen.</p>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -23,14 +23,14 @@ def _ensure_writable_dir(path: Path) -> Path:
         return fallback
 
 
-def default_db_path() -> Path:
-    """Store the index next to app config, never inside the photo tree."""
+def default_db_path(name: str = "gaps.sqlite") -> Path:
+    """Store databases next to app config, never inside the photo tree."""
     base = os.environ.get("EXIFTOOL_CONFIG_DIR")
     if base:
         preferred = Path(base)
     else:
         preferred = Path.home() / ".config" / "exiftool-gui"
-    return _ensure_writable_dir(preferred) / "gaps.sqlite"
+    return _ensure_writable_dir(preferred) / name
 
 
 def utc_now() -> str:
