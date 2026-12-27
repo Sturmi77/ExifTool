@@ -126,8 +126,9 @@ class ImportStore:
         rows = self.all().values()
         new = [row for row in rows if row["state"] == "new"]
         undated = sum(row["has_date"] == 0 for row in new)
-        return {"ready": len(new) - undated, "undated": undated,
-                "changed": sum(row["state"] == "changed" for row in rows)}
+        changed = [row for row in rows if row["state"] == "changed"]
+        return {"ready": len(new) - undated, "undated": undated, "changed": len(changed),
+                "changed_undated": sum(row["has_date"] == 0 for row in changed)}
 
     def open_count(self) -> int:
         return self._query("SELECT COUNT(*) AS n FROM files WHERE state!='sent'")[0]["n"]
@@ -175,7 +176,7 @@ class PhotoImport:
         self._lock = threading.Lock()
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
-        self._state = {"phase": None, "done": 0, "total": 0, "sent": 0, "failed": 0,
+        self._state = {"phase": None, "upload": False, "done": 0, "total": 0, "sent": 0, "failed": 0,
                        "error": None}
 
     @classmethod
@@ -201,7 +202,7 @@ class PhotoImport:
             if self.is_running():
                 return False
             self._cancel.clear()
-            self._state = {"phase": "check", "done": 0, "total": 0, "sent": 0,
+            self._state = {"phase": "check", "upload": upload, "done": 0, "total": 0, "sent": 0,
                            "failed": 0, "error": None}
             self._thread = threading.Thread(
                 target=self._run, args=(upload, include_undated, include_changed),

@@ -857,7 +857,7 @@ button.over:disabled {
   color: var(--ink);
 }
 
-#full-dialog {
+.review.small {
   width: min(520px, 94vw);
 }
 
@@ -985,7 +985,7 @@ button.over:disabled {
   gap: 0.7rem;
 }
 
-.stats a {
+.stats > * {
   padding: 0.8rem 1rem;
   border: 2px solid transparent;
   border-radius: 12px;
@@ -1089,6 +1089,97 @@ button.over:disabled {
   background: var(--accent);
 }
 
+.gap-rows .actions .button {
+  padding-inline: 0.75rem;
+}
+
+.import-rows li {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 9.5rem 17rem;
+}
+
+.import-rows .actions {
+  justify-content: flex-end;
+}
+
+.problems summary {
+  cursor: pointer;
+}
+
+.problems summary h2 {
+  display: inline;
+}
+
+.problems li {
+  padding: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+
+.history-list li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  min-height: 56px;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.history-list .day {
+  display: block;
+  min-height: 0;
+  padding: 1.1rem 0 0.4rem;
+}
+
+.history-list .day:first-child {
+  padding-top: 0;
+}
+
+.history-list li:last-child,
+.change-list li:last-child {
+  border: 0;
+}
+
+.history-list time {
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-list div > a {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.change-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.4rem 1.5rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.change-list h2 {
+  font-size: 1rem;
+}
+
+.change-list dl {
+  margin: 0;
+}
+
+.change-list dl div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+
+.change-list dt {
+  color: var(--soft);
+}
+
+.change-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .tree small {
   margin-left: auto;
   color: var(--soft);
@@ -1177,6 +1268,19 @@ button.over:disabled {
 
   .dir-list.with-files li {
     flex: none;
+  }
+
+  .import-rows li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem 1rem;
+  }
+
+  .import-rows li > div:not(.meter) {
+    grid-column: 1 / -1;
+  }
+
+  .import-rows .actions {
+    justify-content: flex-start;
   }
 }
 
@@ -1287,8 +1391,22 @@ button.over:disabled {
     gap: 0.35rem 1rem;
   }
 
-  .gap-rows .button {
+  .gap-rows li > .button {
     grid-area: 1 / 2;
+  }
+
+  .history-list li > button,
+  .history-list li > .badge {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .change-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .change-list dl div {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
   }
 
   .insp-foot {

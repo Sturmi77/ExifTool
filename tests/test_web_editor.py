@@ -238,6 +238,28 @@ def test_rotate_journals_and_refuses_other_formats(client, fake_exiftool):
     assert client.post("/rotate", json={**where, "file": "z.png"}).status_code == 400
 
 
+def test_history_shows_readable_values(client, monkeypatch):
+    entry = {
+        "before": {"IFD0:Orientation": 1},
+        "after": {"GPS:GPSLatitude": 48.2, "GPS:GPSLatitudeRef": "N", "XMP-exif:GPSLatitude": 48.2,
+                  "IFD0:Orientation": 6},
+    }
+    rows = [(r["label"], r["before"], r["after"]) for r in main._change_rows(entry)]
+    assert rows == [("Breite", "—", "48.2 N"), ("Drehung", "keine", "90° rechts"),
+                    ("Breite (XMP)", "—", "48.2")]
+    # Auch ohne neue Werte, etwa nach einem Abbruch.
+    assert main._change_rows({"before": {}, "after": None}) == []
+
+    # Lange Änderungen zeigen einen Teil, Rückgängig gilt für alle.
+    monkeypatch.setattr(main, "HISTORY_DETAIL_SIZE", 2)
+    batch = main.change_log.begin("Datum gesetzt", "dir1", [], {f"dir1/{i}.jpg": {} for i in range(3)})
+    page = client.get("/history", params={"batch": batch}).text
+    assert "1.jpg" in page and "2.jpg" not in page and "ersten 2 von 3 Fotos" in page
+    assert 'data-files="3"' in page
+    assert len(main.change_log.get_batch(batch)["entries"]) == 3
+    assert client.get("/history", params={"batch": 999}).status_code == 200
+
+
 def test_unknown_undo_is_reported(client):
     assert client.post("/api/undo/99").status_code == 404
 
@@ -293,9 +315,17 @@ def test_import_page_leads_to_preselected_editor(client, tmp_path, monkeypatch, 
         assert time.time() < deadline
         time.sleep(0.01)
     page = client.get("/import")
+    assert "<b>2</b> neu für Immich" in page.text and 'data-undated="2"' in page.text
     editor = client.get(next(h for h in links(page) if "gap=date" in h)).text
     assert editor.count(" checked") == 2 and 'data-gap="date"' in editor
     assert client.get("/api/summary").json()["import_open"] == 2
+
+    # Nachträglich geändert und ohne Datum: braucht beide Haken.
+    for rel in job.store.all():
+        job.store.set_state(rel, "changed", "id")
+    page = client.get("/import").text
+    assert 'data-changed="2" data-changed-undated="2"' in page
+    assert 'id="include-undated"' in page and "davon 2 ohne Datum" in page
     job.close()
 
 

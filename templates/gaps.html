@@ -185,7 +185,7 @@
 {% endblock %}
 
 {% block after %}
-  <dialog id="full-dialog" class="review">
+  <dialog id="full-dialog" class="review small">
     <h2>Alles neu einlesen?</h2>
     <p>Liest alle {{ number(job.photos) }} erfassten Fotos noch einmal, auch unveränderte. Das dauert
       {% if full_minutes < 2 %}wenige Minuten{% elif full_minutes < 90 %}etwa {{ full_minutes | round | int }} Minuten{% else %}etwa {{ "%.1f" | format(full_minutes / 60) | replace(".", ",") }} Stunden{% endif %}.</p>

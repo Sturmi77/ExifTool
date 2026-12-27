@@ -94,18 +94,22 @@ class ChangeLog:
                 "UPDATE entries SET undone_at=? WHERE id=?", (utc_now(), entry_id)
             )
 
-    def get_batch(self, batch_id: int) -> dict | None:
+    def get_batch(self, batch_id: int, limit: int = -1) -> dict | None:
+        """One change with its first *limit* entries, all by default."""
         with self._lock:
             batch = self._conn.execute(
                 "SELECT * FROM batches WHERE id=?", (batch_id,)
             ).fetchone()
             rows = self._conn.execute(
-                "SELECT * FROM entries WHERE batch_id=? ORDER BY id", (batch_id,)
+                "SELECT * FROM entries WHERE batch_id=? ORDER BY id LIMIT ?", (batch_id, limit)
             ).fetchall()
+            files, undone = self._conn.execute(
+                "SELECT COUNT(*), COUNT(undone_at) FROM entries WHERE batch_id=?", (batch_id,)
+            ).fetchone()
         if batch is None:
             return None
         result = dict(batch)
-        result["tags"] = json.loads(result["tags"])
+        result.update(tags=json.loads(result["tags"]), files=files, undone=undone)
         result["entries"] = [
             {
                 **dict(row),

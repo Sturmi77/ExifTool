@@ -31,6 +31,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - Deep-Link vom Lückenfinder in den Editor inkl. Mehrfachauswahl beschreibbarer Dateien.
 
 ### Changed
+- Import und Verlauf neu aufgebaut: Zahlen und Ordner auf einen Blick, der Knopf nennt die Anzahl der Dateien, Änderungen nach Tagen, Rückgängig mit Rückfrage.
 - Lückenfinder neu aufgebaut: Zahlen je Lücke, Ordner mit den meisten Lücken zuerst, von dort gefiltert in den Editor.
 - Neue Oberfläche: Seitenleiste mit Ordnerbaum, Miniaturen als Standard, Foto und Eingaben nebeneinander, helles und dunkles Aussehen, eigene Ansicht für Handys.
 - WebP, GIF, HEIF und AVIF lassen sich bearbeiten und erscheinen im Lückenfinder.
