@@ -39,6 +39,10 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
 
 - Klick auf ein Foto zeigt es rechts an. Auswahl und Eingaben bleiben dabei erhalten.
 - Der Kreis bzw. Haken am Foto bestimmt, welche Fotos geändert werden. **Umschalt+Klick** wählt einen Bereich.
+- **Ohne Datum** und **Ohne Ort** zeigen nur Fotos mit dieser Lücke, dahinter steht die Anzahl. Ausgeblendete
+  Fotos werden abgewählt. Nach dem Schreiben verschwinden erledigte Fotos aus der gefilterten Ansicht.
+- Für die Markierungen braucht es keinen Scan. Noch nicht gescannte Fotos werden beim Öffnen gelesen,
+  das dauert bei großen Ordnern etwas. Scheitert das bei einzelnen, liest **Erneut versuchen** nur diese nach.
 - **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
 - Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
 - Hell oder dunkel richtet sich nach der Einstellung des Geräts.

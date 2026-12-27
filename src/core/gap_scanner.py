@@ -17,6 +17,7 @@ from src.core.writable import is_writable_dir
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 200
+READ_CACHE_SIZE = 50_000
 
 
 class ScanInProgress(RuntimeError):
@@ -115,6 +116,8 @@ class GapScanner:
         # den neuen. mtime und Größe verraten eine Änderung nicht immer.
         self._refresh_lock = threading.Lock()
         self._edited: set[str] = set()
+        # Vom Editor gelesene Dateien, die noch in keinem Scan waren.
+        self._read: dict[str, tuple[tuple, tuple[bool, bool]]] = {}
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
         self._job_id: int | None = None
@@ -159,11 +162,46 @@ class GapScanner:
         rels = {str(path): path.relative_to(base).as_posix() for path in paths}
         with self._refresh_lock:
             self._edited.update(rels.values())
+            for rel in rels.values():
+                self._read.pop(rel, None)
             known = self.index.known_fingerprints()
             writable = {
                 path: bool(known[rel][2]) for path, rel in rels.items() if rel in known
             }
             self.index.upsert_files(self._read_rows(rels, writable, exiftool))
+
+    def gaps(
+        self, base: Path, paths: list[Path], exiftool: ExifToolWrapper
+    ) -> dict[Path, tuple[bool, bool]]:
+        """path -> (date missing, GPS missing); reads only what the index lacks."""
+        base = base.resolve()
+        rels = {str(path): path.relative_to(base).as_posix() for path in paths}
+        known = self.index.lookup(list(rels.values()))
+        result = {}
+        stamps = {}
+        for path in paths:
+            rel = rels[str(path)]
+            try:
+                stat = path.stat()
+            except OSError:
+                continue  # inzwischen gelöscht
+            row = known.get(rel)
+            # ctime, weil mtime beim Schreiben von Metadaten gleich bleibt.
+            stamp = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+            cached = self._read.get(rel)
+            if row and (row["mtime"], row["size"]) == (stat.st_mtime, stat.st_size):
+                result[path] = (not row["has_date"], not row["has_gps"])
+            elif cached and cached[0] == stamp:
+                result[path] = cached[1]
+            else:
+                stamps[str(path)] = stamp
+        if len(self._read) > READ_CACHE_SIZE:
+            self._read.clear()
+        for row in self._read_rows(rels, dict.fromkeys(stamps, True), exiftool):
+            path = base / row.relpath
+            result[path] = (not row.has_date, not row.has_gps)
+            self._read[row.relpath] = (stamps[str(path)], result[path])
+        return result
 
     @staticmethod
     def _read_rows(

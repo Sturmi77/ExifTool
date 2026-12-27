@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import shutil
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Optional
 
+import exiftool.exiftool as pyexiftool
 from exiftool import ExifToolHelper
 from exiftool.exceptions import ExifToolExecuteError
 
@@ -46,6 +49,25 @@ COMMON_ARGS = ["-n"]
 READ_ARGS = ["-fast2"]
 
 
+# Reads give up after this many seconds plus one per file. Writes have no
+# limit: stopping ExifTool in the middle of a file could damage it.
+READ_TIMEOUT = 20.0
+
+
+def _read_until(fd: int, end: bytes, block_size: int) -> bytes:
+    """Read a pipe up to *end*; PyExifTool's own loop never stops at EOF."""
+    output = bytearray()
+    while not output[-len(end) - 4:].strip().endswith(end):
+        block = os.read(fd, block_size)
+        if not block:
+            raise RuntimeError("ExifTool wurde unerwartet beendet.")
+        output += block
+    return bytes(output)
+
+
+pyexiftool._read_fd_endswith = _read_until
+
+
 def _normalize_tags(tags: list[str]) -> list[str]:
     """Strip a leading dash so callers can pass '-DateTimeOriginal' or the name."""
     return [t[1:] if t.startswith("-") else t for t in tags]
@@ -73,6 +95,8 @@ class ExifToolWrapper:
                 auto_start=True,
                 check_execute=True,
             )
+            # auto_start startet erst beim ersten Befehl, das Zeitlimit braucht den Prozess vorher.
+            self._helper.run()
         return self._helper
 
     def close(self) -> None:
@@ -96,12 +120,22 @@ class ExifToolWrapper:
         if not paths:
             return []
         tag_names = _normalize_tags(tags if tags is not None else BASIC_TAGS)
-        return self._read_json(lambda helper: helper.get_tags(paths, tag_names, READ_ARGS))
+        return self._read_json(
+            lambda helper: helper.get_tags(paths, tag_names, READ_ARGS), len(paths)
+        )
 
-    def _read_json(self, query: Callable[[ExifToolHelper], list[dict]]) -> list[dict]:
+    def _read_json(
+        self, query: Callable[[ExifToolHelper], list[dict]], count: int
+    ) -> list[dict]:
         """Run a read; keep partial results when single files fail."""
         with self._lock:
             helper = self._get_helper()
+            process = helper._process
+            # Beendet ExifTool, damit das Lesen der Ausgabe zurückkehrt.
+            timer = threading.Timer(READ_TIMEOUT + count, process.kill)
+            timer.daemon = True
+            timer.start()
+            started = time.monotonic()
             try:
                 return query(helper)
             except ExifToolExecuteError as exc:
@@ -112,11 +146,20 @@ class ExifToolWrapper:
                         return data
                 stderr = getattr(exc, "stderr", None) or helper.last_stderr or str(exc)
                 raise RuntimeError(f"ExifTool error:\n{stderr}") from exc
+            except (RuntimeError, OSError) as exc:
+                # Der nächste Aufruf startet einen neuen Prozess.
+                process.kill()
+                process.wait(5)
+                if time.monotonic() - started >= READ_TIMEOUT + count:
+                    raise RuntimeError("ExifTool antwortet nicht, Lesen abgebrochen.") from exc
+                raise
+            finally:
+                timer.cancel()
 
     def read_groups(self, paths: list[str], tags: list[str]) -> dict[str, dict]:
         """Return {path: {"Group:Tag": value}} for every place a tag is stored."""
         args = [*READ_ARGS, "-G1", "-a", *(f"-{tag}" for tag in tags), *paths]
-        rows = self._read_json(lambda helper: helper.execute_json(*args))
+        rows = self._read_json(lambda helper: helper.execute_json(*args), len(paths))
         by_path = {str(Path(row["SourceFile"])): row for row in rows}
         result = {}
         for path in paths:

@@ -377,9 +377,12 @@ MAX_FILES = 200
 UNDO_PORTION = 25
 
 
-class ChangeRequest(BaseModel):
+class FileSelection(BaseModel):
   subdir: str = ""
   files: List[str] = Field(min_length=1, max_length=MAX_FILES)
+
+
+class ChangeRequest(FileSelection):
   date_mode: Literal["none", "set", "shift", "filename"] = "none"
   date: str = ""
   shift_seconds: int = Field(default=0, ge=-3_200_000_000, le=3_200_000_000)
@@ -421,6 +424,27 @@ class ChangeRequest(BaseModel):
     if missing:
       raise ValueError(f"Datei nicht gefunden: {missing[0]}")
     return list(paths.values())
+
+
+@app.post("/api/gaps")
+def file_gaps(body: FileSelection):
+  """Welchen Fotos Datum oder Ort fehlt, auch in nur lesbaren Ordnern."""
+  try:
+    folder = resolve_folder(BASE_PHOTOS_DIR, body.subdir)
+    found = {name: resolve_file(folder, name) for name in body.files}
+  except ValueError as exc:
+    return _path_error(exc)
+  # Geloeschte und nicht lesbare Dateien fehlen in der Antwort.
+  paths = {name: path for name, path in found.items() if path}
+  try:
+    gaps = gap_scanner.gaps(BASE_PHOTOS_DIR, list(paths.values()), exiftool)
+  except Exception as exc:
+    logger.exception("Luecken konnten nicht gelesen werden")
+    return JSONResponse({"error": str(exc)}, status_code=500)
+  return {"items": [
+    {"name": name, "date": gaps[path][0], "gps": gaps[path][1]}
+    for name, path in paths.items() if path in gaps
+  ]}
 
 
 @app.post("/api/preview")
