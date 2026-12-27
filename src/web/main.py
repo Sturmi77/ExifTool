@@ -196,6 +196,10 @@ def _breadcrumb(subdir: str) -> list:
   return crumbs
 
 
+def _folder_label(subdir: str) -> str:
+  return " / ".join(c["label"] for c in _breadcrumb(subdir)[1:]) or "Hauptordner"
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(
   request: Request,
@@ -568,12 +572,15 @@ def import_page(request: Request):
     return IMPORT_OFF
   folders = photo_import.store.folders()
   for folder in folders:
-    folder["label"] = " / ".join(c["label"] for c in _breadcrumb(folder["subdir"])[1:])
+    folder["label"] = _folder_label(folder["subdir"])
   return templates.TemplateResponse(
     request=request,
     name="import.html",
     context={
       "folders": folders,
+      "totals": {
+        key: sum(folder[key] for folder in folders) for key in ("open", "sent", "no_date", "no_gps")
+      },
       "problems": photo_import.store.problems(),
       **photo_import.store.ready(),
     },
@@ -612,6 +619,37 @@ def summary():
 
 
 HISTORY_PAGE_SIZE = 50
+HISTORY_DETAIL_SIZE = 200
+FIELD_LABELS = {
+  "DateTimeOriginal": "Aufnahmedatum",
+  "CreateDate": "Erstelldatum",
+  "ModifyDate": "Änderungsdatum",
+  "GPSLatitude": "Breite",
+  "GPSLongitude": "Länge",
+  "Orientation": "Drehung",
+}
+ROTATIONS = {"1": "keine", "3": "180°", "6": "90° rechts", "8": "90° links"}
+
+
+def _change_rows(entry: dict) -> list[dict]:
+  """Alte und neue Werte je Feld; N/S und O/W stehen bei der Koordinate."""
+  sides = {"before": entry["before"], "after": entry["after"] or {}}
+  keys = sorted({*sides["before"], *sides["after"]})
+  rows = []
+  for key in keys:
+    if key.endswith("Ref") and key.removesuffix("Ref") in keys:
+      continue
+    group, _, tag = key.rpartition(":")
+    row = {"key": key, "label": FIELD_LABELS.get(tag, tag)}
+    if group.startswith("XMP"):
+      row["label"] += " (XMP)"
+    for side, values in sides.items():
+      value = str(values.get(key, "—"))
+      if tag == "Orientation":
+        value = ROTATIONS.get(value, value)
+      row[side] = f"{value} {values.get(key + 'Ref', '')}".strip()
+    rows.append(row)
+  return rows
 
 
 @app.get("/history", response_class=HTMLResponse)
@@ -620,12 +658,16 @@ def history(request: Request, page: int = 1, batch: Optional[int] = None):
   batches, total = change_log.list_batches(
     HISTORY_PAGE_SIZE, (page - 1) * HISTORY_PAGE_SIZE
   )
+  detail = change_log.get_batch(batch, HISTORY_DETAIL_SIZE) if batch else None
+  for entry in detail["entries"] if detail else []:
+    entry.update(name=entry["relpath"].rpartition("/")[2], rows=_change_rows(entry))
   return templates.TemplateResponse(
     request=request,
     name="history.html",
     context={
       "batches": batches,
-      "detail": change_log.get_batch(batch) if batch else None,
+      "detail": detail,
+      "folder_label": _folder_label,
       "page": page,
       "pages": max(1, -(-total // HISTORY_PAGE_SIZE)),
       "temporary": change_log.db_path.is_relative_to(tempfile.gettempdir()),

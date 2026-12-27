@@ -95,8 +95,8 @@ Die Dateien werden direkt überschrieben. Die alten Werte stehen im **Verlauf**.
 
 ### Verlauf und Rückgängig
 
-- `/history` listet jede Änderung (Datum, GPS, Drehen) mit alten und neuen Werten.
-- **Rückgängig machen** stellt den gesamten Vorgang wieder her. Dateien, die seither
+- `/history` listet jede Änderung (Datum, GPS, Drehen) nach Tagen. Ein Klick zeigt die alten und neuen Werte.
+- **Rückgängig machen** stellt nach einer Rückfrage den gesamten Vorgang wieder her. Dateien, die seither
   erneut geändert wurden, werden übersprungen und genannt.
 - Die alten Werte werden gespeichert, **bevor** eine Datei geschrieben wird. Gelingt das
   nicht, bleibt die Datei unverändert.
@@ -185,8 +185,9 @@ Vorausgesetzt wird Immich ab 3.2. Übergebene Fotos gehören dem Benutzer, der d
 
 1. **Import-Ordner prüfen** liest neue und geänderte Dateien und vergleicht ihre Prüfsumme mit
    Immich. Es wird nichts übertragen.
-2. **Lücken schließen**: Die Links öffnen den Editor mit den Fotos ohne Datum bzw. GPS vorausgewählt.
-3. **Prüfen und übergeben** lädt neue Dateien hoch. Fotos ohne Datum bleiben ohne Haken zurück.
+2. **… ohne Datum** und **… ohne Ort** beim Ordner öffnen den Editor mit diesen Fotos vorausgewählt.
+3. **… Dateien übergeben** prüft noch einmal und lädt neue Dateien hoch. Fotos ohne Datum bleiben ohne
+   Haken zurück. Nach Änderungen im Editor heißt der Knopf **Prüfen und übergeben**.
 
 - Bereits vorhandene Dateien werden nicht noch einmal übertragen.
 - Wurde eine Datei nach der Übergabe geändert, würde ein erneutes Hochladen ein zweites Foto

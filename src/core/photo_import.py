@@ -175,7 +175,7 @@ class PhotoImport:
         self._lock = threading.Lock()
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
-        self._state = {"phase": None, "done": 0, "total": 0, "sent": 0, "failed": 0,
+        self._state = {"phase": None, "upload": False, "done": 0, "total": 0, "sent": 0, "failed": 0,
                        "error": None}
 
     @classmethod
@@ -201,7 +201,7 @@ class PhotoImport:
             if self.is_running():
                 return False
             self._cancel.clear()
-            self._state = {"phase": "check", "done": 0, "total": 0, "sent": 0,
+            self._state = {"phase": "check", "upload": upload, "done": 0, "total": 0, "sent": 0,
                            "failed": 0, "error": None}
             self._thread = threading.Thread(
                 target=self._run, args=(upload, include_undated, include_changed),

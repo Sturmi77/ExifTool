@@ -9,71 +9,78 @@
 
 {% block main %}
   <main class="page">
-    <h1>Import nach Immich</h1>
-    <div id="message" class="message message-error" role="alert" hidden></div>
-    <section class="panel">
-      <h2>1. Prüfen</h2>
-      <p class="hint">Liest neue und geänderte Dateien und vergleicht sie mit Immich. Übertragen wird dabei nichts.</p>
-      <div class="actions">
-        <button type="button" id="check" class="primary">Import-Ordner prüfen</button>
-        <button type="button" id="cancel" class="button" disabled>Abbrechen</button>
+    <header class="scan-bar">
+      <div class="bar-title">
+        <h1>Import nach Immich</h1>
+        <p id="progress-text" class="hint" role="status">Vergleicht den Import-Ordner mit Immich und überträgt neue Dateien.</p>
       </div>
+      <button type="button" id="cancel" hidden>Abbrechen</button>
+      <button type="button" id="check" {% if not folders %}class="primary"{% endif %}>Import-Ordner prüfen</button>
       <progress id="progress" hidden></progress>
-      <p id="progress-text" role="status"></p>
-    </section>
+    </header>
+    <p id="message" class="message message-error" role="alert" hidden></p>
 
-    <section class="panel">
-      <h2>2. Lücken schließen</h2>
-      {% if folders %}
-      <div class="table-scroll">
-        <table class="table">
-          <thead><tr>
-            <th>Ordner</th><th>Dateien</th><th>Ohne Datum</th><th>davon Datum im Namen</th><th>Ohne GPS</th>
-            <th>Noch zu prüfen</th><th>Neu</th><th>In Immich</th><th>Nachträglich geändert</th><th>Im Papierkorb</th>
-          </tr></thead>
-          <tbody>
-            {% for f in folders %}
-            <tr>
-              <td><a href="/?subdir={{ f.subdir | urlencode }}">{{ f.label }}</a></td>
-              <td>{{ f.total }}</td>
-              <td>{% if f.no_date %}<a href="/?gap=date&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_date }} bearbeiten</a>{% else %}0{% endif %}</td>
-              <td>{{ f.name_date }}</td>
-              <td>{% if f.no_gps %}<a href="/?gap=gps&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_gps }} bearbeiten</a>{% else %}0{% endif %}</td>
-              <td>{{ f.open }}</td><td>{{ f.new }}</td><td>{{ f.sent }}</td><td>{{ f.changed }}</td><td>{{ f.trashed }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+    {% if folders %}
+      <div class="stats">
+        <div><b>{{ ready + undated }}</b> neu für Immich</div>
+        <div><b>{{ totals.sent }}</b> schon in Immich</div>
+        <div><b>{{ totals.no_date }}</b> ohne Datum</div>
+        <div><b>{{ totals.no_gps }}</b> ohne Ort</div>
       </div>
-      <p class="hint">Die Links öffnen den Editor mit den betroffenen Fotos vorausgewählt. Videos zählen nicht als Lücke.</p>
-      {% else %}
-      <p>Noch nichts geprüft, oder der Import-Ordner ist leer.</p>
-      {% endif %}
-    </section>
 
-    <section class="panel">
-      <h2>3. An Immich übergeben</h2>
-      <p>{{ ready }} neue Datei(en) sind bereit{% if undated %}, {{ undated }} weitere ohne Datum{% endif %}.</p>
-      <label class="check"><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben</label>
-      {% if changed %}
-      <label class="check"><input type="checkbox" id="include-changed" /> Auch {{ changed }} nachträglich geänderte übergeben. Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
-      {% endif %}
-      <div class="actions"><button type="button" id="upload" class="primary">Prüfen und übergeben</button></div>
-      <p class="hint">Die Dateien im Import-Ordner bleiben liegen, bis du sie selbst löschst.</p>
-    </section>
+      <section class="panel">
+        <h2>Ordner</h2>
+        <ul class="gap-rows import-rows">
+          {% for f in folders %}
+            <li>
+              <div>
+                <a href="/?subdir={{ f.subdir | urlencode }}">{{ f.label }}</a>
+                {% if f.name_date %}<span class="hint">{{ f.name_date }} ohne Datum, aber mit Datum im Dateinamen</span>{% endif %}
+                {% if f.open %}<span class="badge">{{ f.open }} zu prüfen</span>{% endif %}
+                {% if f.changed %}<span class="badge">{{ f.changed }} nachträglich geändert</span>{% endif %}
+                {% if f.trashed %}<span class="badge">{{ f.trashed }} im Papierkorb</span>{% endif %}
+              </div>
+              <div class="meter" aria-hidden="true">{% if f.sent %}<i style="width: {{ "%.1f" | format(100 * f.sent / f.total) }}%"></i>{% endif %}</div>
+              <span class="muted">{{ f.sent }} von {{ f.total }} in Immich</span>
+              <div class="actions">
+                {% if f.no_date %}<a class="button" href="/?gap=date&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_date }} ohne Datum</a>{% endif %}
+                {% if f.no_gps %}<a class="button" href="/?gap=gps&amp;subdir={{ f.subdir | urlencode }}">{{ f.no_gps }} ohne Ort</a>{% endif %}
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        <p class="hint">„Ohne Datum“ und „ohne Ort“ öffnen den Editor mit den betroffenen Fotos vorausgewählt. Videos zählen nicht als Lücke.</p>
+      </section>
 
-    {% if problems %}
-    <section class="panel">
-      <h2>Hinweise</h2>
-      <ul>
-        {% for p in problems %}
-        <li><code>{{ p.relpath }}</code>:
-          {% if p.error %}{{ p.error }}
-          {% elif p.state == "trashed" %}liegt in Immich im Papierkorb
-          {% else %}wurde nach der Übergabe geändert{% endif %}</li>
-        {% endfor %}
-      </ul>
-    </section>
+      <section class="panel" id="handover" data-ready="{{ ready }}" data-undated="{{ undated }}" data-changed="{{ changed }}" data-open="{{ totals.open }}">
+        <h2>An Immich übergeben</h2>
+        {% if undated or totals.open %}
+          <label class="check"><input type="checkbox" id="include-undated" /> Auch Fotos ohne Datum übergeben{% if undated %} ({{ undated }}){% endif %}</label>
+        {% endif %}
+        {% if changed %}
+          <label class="check"><input type="checkbox" id="include-changed" /> Auch nachträglich geänderte übergeben ({{ changed }}). Die alte Fassung bleibt in Immich, bis du sie dort löschst.</label>
+        {% endif %}
+        <div class="actions"><button type="button" id="upload" class="primary">Prüfen und übergeben</button></div>
+        <p class="hint">Vor dem Übertragen wird noch einmal geprüft, inzwischen hinzugekommene Dateien gehen mit. Im Import-Ordner bleibt alles liegen, bis du es selbst löschst.</p>
+      </section>
+
+      {% if problems %}
+        <details class="panel problems" open>
+          <summary><h2>Hinweise ({{ problems | length }}{% if problems | length == 100 %}, weitere nicht gezeigt{% endif %})</h2></summary>
+          <ul>
+            {% for p in problems %}
+              <li><b>{{ p.relpath.rpartition("/")[2] }}</b>
+                {% if p.error %}{{ p.error }}
+                {% elif p.state == "trashed" %}liegt in Immich im Papierkorb
+                {% else %}wurde nach der Übergabe geändert{% endif %}</li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endif %}
+    {% else %}
+      <section class="panel">
+        <p>Noch nichts geprüft, oder der Import-Ordner ist leer. „Import-Ordner prüfen“ zeigt, was neu ist und wo Datum oder Ort fehlen. Übertragen wird dabei nichts.</p>
+      </section>
     {% endif %}
   </main>
 {% endblock %}

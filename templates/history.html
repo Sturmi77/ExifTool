@@ -7,82 +7,88 @@
   <script src="{{ asset('history.js') }}" defer></script>
 {% endblock %}
 
+{% macro undo_button(id, files) %}
+  <button type="button" data-undo="{{ id }}" data-files="{{ files }}">Rückgängig machen</button>
+{% endmacro %}
+{% macro count(n) %}{{ n }} {{ "Foto" if n == 1 else "Fotos" }}{% endmacro %}
+
 {% block main %}
   <main class="page">
-    <h1>Verlauf</h1>
-    <div id="message" class="message" role="status" hidden></div>
-    {% if temporary %}
-      <p class="error">Das Konfigurationsverzeichnis ist nicht beschreibbar. Der Verlauf liegt nur temporär und geht beim Neustart verloren.</p>
+    {% if detail %}
+      <header class="scan-bar">
+        <div class="bar-title">
+          <nav class="breadcrumb" aria-label="Pfad"><a href="/history?page={{ page }}">Verlauf</a><span class="sep">/</span></nav>
+          <h1>{{ detail.action }}</h1>
+          <p class="hint"><time datetime="{{ detail.created_at }}">{{ detail.created_at }}</time>, {{ folder_label(detail.folder) }}, {{ count(detail.files) }}</p>
+        </div>
+        {% if detail.undone < detail.files %}{{ undo_button(detail.id, detail.files - detail.undone) }}
+        {% else %}<span class="badge">zurückgesetzt</span>{% endif %}
+      </header>
+    {% else %}
+      <header><h1>Verlauf</h1><p class="hint">Jede Änderung mit alten und neuen Werten. Rückgängig machen stellt die alten Werte wieder her.</p></header>
     {% endif %}
-
-    {% macro undo_button(id) %}
-      <button type="button" data-undo="{{ id }}">Rückgängig machen</button>
-    {% endmacro %}
+    <p id="message" class="message" role="status" hidden></p>
+    {% if temporary %}
+      <p class="message message-error">Das Konfigurationsverzeichnis ist nicht beschreibbar. Der Verlauf liegt nur temporär und geht beim Neustart verloren.</p>
+    {% endif %}
 
     {% if detail %}
-    <section class="panel">
-      <div class="scan-bar">
-        <h2>Änderung {{ detail.id }}: {{ detail.action }}</h2>
-        {% if detail.entries | rejectattr("undone_at") | list %}{{ undo_button(detail.id) }}{% endif %}
-      </div>
-      {% if detail.error %}<p class="error">{{ detail.error }}</p>{% endif %}
-      <div class="table-scroll">
-        <table class="table">
-          <thead><tr><th>Datei</th><th>Feld</th><th>Vorher</th><th>Nachher</th><th>Stand</th></tr></thead>
-          <tbody>
-            {% for entry in detail.entries %}
-              {% set after = entry.after or {} %}
-              {% for key in (entry.before.keys() | list + after.keys() | list) | unique | sort %}
-                <tr>
-                  <td>{{ entry.relpath if loop.first else "" }}</td>
-                  <td>{{ key }}</td>
-                  <td class="value-old">{{ entry.before.get(key, "—") }}</td>
-                  <td class="value-new">{{ after.get(key, "—") }}</td>
-                  <td>{% if loop.first and entry.undone_at %}<span class="badge">zurückgesetzt</span>{% endif %}</td>
-                </tr>
-              {% else %}
-                <tr><td>{{ entry.relpath }}</td><td colspan="4">keine Werte</td></tr>
-              {% endfor %}
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-    {% endif %}
-
-    <section class="panel">
-    <h2>Alle Änderungen</h2>
-    {% if batches %}
-      <div class="table-scroll">
-      <table class="table">
-        <thead><tr><th>Zeitpunkt</th><th>Änderung</th><th>Ordner</th><th>Dateien</th><th></th></tr></thead>
-        <tbody>
-          {% for b in batches %}
-            <tr>
-              <td><time datetime="{{ b.created_at }}">{{ b.created_at }}</time></td>
-              <td><a href="/history?batch={{ b.id }}&amp;page={{ page }}">{{ b.action }}</a>
-                {% if b.error %}<span class="badge badge-ro">mit Fehler</span>{% endif %}</td>
-              <td>{{ b.folder or "Alle Ordner" }}</td>
-              <td>{{ b.files }}</td>
-              <td>
-                {% if b.undone == b.files %}<span class="badge">zurückgesetzt</span>
-                {% else %}{% if b.undone %}<span class="badge">{{ b.undone }}/{{ b.files }} zurückgesetzt</span>{% endif %}{{ undo_button(b.id) }}{% endif %}
-              </td>
-            </tr>
+      {% if detail.error %}<p class="message message-error">{{ detail.error }}</p>{% endif %}
+      <section class="panel">
+        <ul class="change-list">
+          {% for entry in detail.entries %}
+            <li>
+              <h2>{{ entry.name }}{% if entry.undone_at %} <span class="badge">zurückgesetzt</span>{% endif %}</h2>
+              <dl>
+                {% for row in entry.rows %}
+                  <div><dt title="{{ row.key }}">{{ row.label }}</dt><dd><span class="value-old">{{ row.before }}</span> → <span class="value-new">{{ row.after }}</span></dd></div>
+                {% else %}
+                  <div><dt>Keine Werte</dt></div>
+                {% endfor %}
+              </dl>
+            </li>
           {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      {% if pages > 1 %}
-        <p class="pager">
-          {% if page > 1 %}<a href="/history?page={{ page - 1 }}">Neuere</a>{% endif %}
-          Seite {{ page }} / {{ pages }}
-          {% if page < pages %}<a href="/history?page={{ page + 1 }}">Ältere</a>{% endif %}
-        </p>
-      {% endif %}
+        </ul>
+        {% if detail.files > detail.entries | length %}<p class="hint">Gezeigt sind die ersten {{ detail.entries | length }} von {{ detail.files }} Fotos. Rückgängig machen gilt für alle.</p>{% endif %}
+      </section>
+    {% elif batches %}
+      <section class="panel">
+        <ul class="history-list">
+          {% for b in batches %}
+            <li>
+              <time datetime="{{ b.created_at }}" data-group>{{ b.created_at }}</time>
+              <div>
+                <a href="/history?batch={{ b.id }}&amp;page={{ page }}">{{ b.action }}</a>
+                <span class="hint">{{ folder_label(b.folder) }}, {{ count(b.files) }}</span>
+                {% if b.error %}<span class="badge badge-ro">mit Fehler</span>{% endif %}
+                {% if b.undone and b.undone < b.files %}<span class="badge">{{ b.undone }} von {{ b.files }} zurückgesetzt</span>{% endif %}
+              </div>
+              {% if b.undone == b.files %}<span class="badge">zurückgesetzt</span>{% else %}{{ undo_button(b.id, b.files - b.undone) }}{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+        {% if pages > 1 %}
+          <p class="pager">
+            {% if page > 1 %}<a href="/history?page={{ page - 1 }}">Neuere</a>{% endif %}
+            Seite {{ page }} / {{ pages }}
+            {% if page < pages %}<a href="/history?page={{ page + 1 }}">Ältere</a>{% endif %}
+          </p>
+        {% endif %}
+      </section>
     {% else %}
-      <p>Noch keine Änderungen.</p>
+      <section class="panel"><p>Noch keine Änderungen. Sobald du im Editor Datum, Ort oder Drehung schreibst, erscheint das hier.</p></section>
     {% endif %}
-    </section>
   </main>
+{% endblock %}
+
+{% block after %}
+  <dialog id="undo-dialog" class="review small">
+    <h2>Rückgängig machen?</h2>
+    <p id="undo-text"></p>
+    <p class="hint">Fotos, die seither erneut geändert wurden, bleiben unverändert.</p>
+    <div class="actions">
+      <button type="button" id="undo-cancel">Abbrechen</button>
+      <button type="button" id="undo-start" class="primary">Zurücksetzen</button>
+    </div>
+  </dialog>
 {% endblock %}
