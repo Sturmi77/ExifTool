@@ -30,6 +30,11 @@ def model_path() -> Path | None:
     return path if os.access(path, os.R_OK) and find_spec("onnxruntime") else None
 
 
+def fingerprint(stat: os.stat_result) -> tuple[int, int, int]:
+    """ctime also reveals a turn that keeps the modification time and size."""
+    return stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns
+
+
 class Detector:
     """Runs the model; it names the quarter turns a picture needs to stand upright."""
 
@@ -98,8 +103,9 @@ class OrientationStore:
             """
             CREATE TABLE IF NOT EXISTS photos (
                 relpath TEXT PRIMARY KEY,
-                mtime REAL NOT NULL,
+                mtime INTEGER NOT NULL,
                 size INTEGER NOT NULL,
+                ctime INTEGER NOT NULL,
                 turns INTEGER NOT NULL,
                 score REAL NOT NULL,
                 state TEXT NOT NULL DEFAULT ''
@@ -121,10 +127,10 @@ class OrientationStore:
         with self._lock:
             return self._conn.execute(sql, tuple(values)).fetchall()
 
-    def fingerprints(self) -> dict[str, tuple[float, int]]:
+    def fingerprints(self) -> dict[str, tuple[int, int, int]]:
         return {
-            row["relpath"]: (row["mtime"], row["size"])
-            for row in self._read("SELECT relpath, mtime, size FROM photos")
+            row["relpath"]: (row["mtime"], row["size"], row["ctime"])
+            for row in self._read("SELECT relpath, mtime, size, ctime FROM photos")
         }
 
     def get(self, relpath: str) -> dict | None:
@@ -134,16 +140,19 @@ class OrientationStore:
     def matches(self, relpath: str, stat: os.stat_result) -> bool:
         """The file is still the one that was checked."""
         photo = self.get(relpath)
-        return photo is not None and (photo["mtime"], photo["size"]) == (stat.st_mtime, stat.st_size)
+        return photo is not None and fingerprint(stat) == (
+            photo["mtime"], photo["size"], photo["ctime"]
+        )
 
-    def save(self, rows: Iterable[tuple[str, float, int, int, float]]) -> None:
-        """Store results; a decision stays as long as the picture is the same."""
+    def save(self, rows: Iterable[tuple[str, int, int, int, int, float]]) -> None:
+        """Store results; a decision stays as long as the picture seems the same."""
         self._write(
             """
-            INSERT INTO photos (relpath, mtime, size, turns, score) VALUES (?, ?, ?, ?, ?)
+            INSERT INTO photos (relpath, mtime, size, ctime, turns, score) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(relpath) DO UPDATE SET
-                state=CASE WHEN mtime=excluded.mtime THEN state ELSE '' END,
-                mtime=excluded.mtime, size=excluded.size,
+                state=CASE WHEN mtime=excluded.mtime AND size=excluded.size
+                    AND turns=excluded.turns THEN state ELSE '' END,
+                mtime=excluded.mtime, size=excluded.size, ctime=excluded.ctime,
                 turns=excluded.turns, score=excluded.score
             """,
             rows,
@@ -152,8 +161,8 @@ class OrientationStore:
     def touch(self, stats: dict[str, os.stat_result]) -> None:
         """Other metadata was written: the result is still valid."""
         self._write(
-            "UPDATE photos SET mtime=?, size=? WHERE relpath=?",
-            [(stat.st_mtime, stat.st_size, rel) for rel, stat in stats.items()],
+            "UPDATE photos SET mtime=?, size=?, ctime=? WHERE relpath=?",
+            [(*fingerprint(stat), rel) for rel, stat in stats.items()],
         )
 
     def set_state(self, relpaths: Iterable[str], state: str) -> None:
@@ -262,6 +271,10 @@ class OrientationCheck:
     def _run(self, folders: list[str]) -> None:
         try:
             for folder in folders:
+                try:
+                    resolve_folder(self.base, folder)
+                except ValueError:
+                    continue  # seit der letzten Prüfung gesperrt
                 self._check(folder)
             self._state["phase"] = "cancelled" if self._cancel.is_set() else "done"
         except Exception as exc:
@@ -287,7 +300,7 @@ class OrientationCheck:
             except OSError:
                 continue  # inzwischen gelöscht
             # Was sich nicht drehen lässt, braucht keinen Vorschlag.
-            if writable[path.parent] and known.get(rel) != (stat.st_mtime, stat.st_size):
+            if writable[path.parent] and known.get(rel) != fingerprint(stat):
                 todo.append((rel, path))
         if paths:  # leer ist auch ein fehlender Mount
             below = f"{folder}/" if folder else ""
@@ -328,14 +341,11 @@ class OrientationCheck:
         fresh = []
         for rel, path, stat, turns, score in rows:
             try:
-                # ctime verrät auch ein Drehen, das mtime und Größe gleich lässt.
                 now = path.stat()
             except OSError:
                 continue
-            if (now.st_ctime_ns, now.st_mtime_ns, now.st_size) != (
-                stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size
-            ):
+            if fingerprint(now) != fingerprint(stat):
                 continue
-            fresh.append((rel, stat.st_mtime, stat.st_size, turns, score))
+            fresh.append((rel, *fingerprint(stat), turns, score))
             self._state["found"] += turns > 0 and score >= MIN_SCORE
         self.store.save(fresh)

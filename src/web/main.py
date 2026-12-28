@@ -30,6 +30,7 @@ import io
 import logging
 import os
 import tempfile
+import threading
 
 from PIL import Image, ImageOps
 
@@ -656,6 +657,8 @@ def cancel_import():
 
 ROTATION_OFF = JSONResponse({"error": "Die Drehungsprüfung ist nicht eingerichtet."}, status_code=404)
 ROTATION_PAGE_SIZE = 60
+# Zwei gleiche Anfragen zugleich dürfen ein Foto nicht doppelt drehen.
+_turn_lock = threading.Lock()
 
 
 class RotationFolder(BaseModel):
@@ -751,6 +754,11 @@ def turn_photos(body: RotationTurn):
   """Vorschlaege umsetzen; batch haengt weitere Portionen an dieselbe Aenderung an."""
   if orientation is None:
     return ROTATION_OFF
+  with _turn_lock:
+    return _turn_suggested(body)
+
+
+def _turn_suggested(body: RotationTurn):
   turns: dict[Path, int] = {}
   skipped = []
   try:

@@ -1,12 +1,15 @@
 """Rotation check: results, decisions and the /rotation page."""
 import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.change_log import ChangeLog
-from src.core.orientation import OrientationCheck, OrientationStore, model_path
+from src.core.orientation import OrientationCheck, OrientationStore, fingerprint, model_path
 from src.core.photo_editor import PhotoEditor
 from src.web import main
 
@@ -139,6 +142,60 @@ def test_turn_and_undo(setup, fake_exiftool):
     assert orientation_of(fake_exiftool, first) is None
     assert orientation_of(fake_exiftool, second) == 6
     assert open_files(check) == files
+
+
+def test_two_requests_at_once_turn_only_once(setup, monkeypatch, fake_exiftool):
+    client, check, _, base = setup
+    run(check)
+    write = fake_exiftool.write_values
+
+    def slow(path, values):
+        time.sleep(0.2)
+        write(path, values)
+
+    monkeypatch.setattr(fake_exiftool, "write_values", slow)
+    body = {"files": [f"{FOLDER}/1 a+b.jpg"]}
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(
+            lambda _: client.post("/api/rotation/turn", json=body).json()["changed"], range(2)
+        ))
+    assert sorted(results) == [0, 1]
+    assert orientation_of(fake_exiftool, base / FOLDER / "1 a+b.jpg") == 6
+
+
+def test_change_with_the_same_time_and_size_is_noticed():
+    def stat(ctime):
+        return SimpleNamespace(st_mtime_ns=1, st_size=2, st_ctime_ns=ctime)
+
+    assert fingerprint(stat(3)) != fingerprint(stat(4))
+
+
+@pytest.mark.parametrize("result, kept", [
+    ((1, 2, 9, 1), True),  # nur Rechte geändert
+    ((1, 3, 9, 1), False),  # andere Größe
+    ((1, 2, 9, 2), False),  # anderes Ergebnis
+])
+def test_decision_ends_when_the_picture_changes(tmp_path, result, kept):
+    store = OrientationStore(tmp_path / "o.sqlite")
+    store.save([("a.jpg", 1, 2, 3, 1, 0.95)])
+    store.set_state(["a.jpg"], "kept")
+    store.save([("a.jpg", *result, 0.95)])
+    assert (store.candidates() == []) is kept
+    store.close()
+
+
+def test_daily_run_skips_folders_blocked_meanwhile(setup):
+    _, check, detector, base = setup
+    run(check, FOLDER)
+    run(check, "dir2")
+    (base / "dir1/.immich").touch()
+    Image.new("RGB", (8, 8)).save(base / FOLDER / "1 neu.jpg")
+    Image.new("RGB", (8, 8)).save(base / "dir2/1 neu.jpg")
+    detector.seen.clear()
+    check.start_again()
+    check._thread.join(timeout=5)
+    assert detector.seen == ["1 neu.jpg"] and check.status()["phase"] == "done"
+    assert f"{FOLDER}/1 neu.jpg" not in check.store.fingerprints()
 
 
 def test_changed_photo_is_not_turned(setup, fake_exiftool):
