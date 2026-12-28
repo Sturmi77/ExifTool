@@ -280,12 +280,18 @@ def test_failed_write_is_reported_and_checked_again(setup, monkeypatch, fake_exi
     client, check, _, _ = setup
     run(check)
 
+    write, reported = fake_exiftool.write_values, []
+
     def fail(path, values):
-        raise RuntimeError("Platte voll")
+        if not path.endswith("2.jpg"):
+            raise RuntimeError("Platte voll")
+        write(path, values)
 
     monkeypatch.setattr(fake_exiftool, "write_values", fail)
+    monkeypatch.setattr(main, "faces", SimpleNamespace(submit=reported.extend))
     result = client.post("/api/rotation/turn", json={"files": open_files(check)}).json()
-    assert result["changed"] == 0 and "Platte voll" in result["error"]
+    assert result["changed"] == 1 and "Platte voll" in result["error"]
+    assert reported == [f"{FOLDER}/2.jpg"]  # Immich erfährt nur, was wirklich gedreht ist
     assert open_files(check) == []
 
 

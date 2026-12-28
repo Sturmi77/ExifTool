@@ -360,17 +360,31 @@ def test_import_page_leads_to_preselected_editor(client, tmp_path, monkeypatch, 
 
 
 def test_writes_are_reported_to_immich(client, monkeypatch):
+    from src.core.immich import Immich
+
     calls = []
 
     class Library:
-        def submit(self, relpaths, thumbnails=False):
-            calls.append((relpaths, thumbnails))
+        def __init__(self, name):
+            self.name = name
 
-    monkeypatch.setattr(main, "library", Library())
+        def submit(self, relpaths):
+            calls.append((self.name, relpaths))
+
+    monkeypatch.setattr(main, "library", Library("library"))
+    monkeypatch.setattr(main, "faces", Library("faces"))
+    monkeypatch.setattr(main, "immich", Immich("http://immich", "key", {"dir1": "/mnt"}))
     batch = client.post("/api/apply", json=body(lat=1, lon=2)).json()["batch"]
     client.post(f"/api/undo/{batch}")
     rel = f"dir1/{FOLDER}/{FILE}"
-    assert calls == [([rel], False), ([rel], False)]
+    assert calls == [("library", [rel]), ("library", [rel])]
+
+    # Gedrehte Fotos brauchen auch neue Gesichter, ebenso nach dem Zurücksetzen.
+    calls.clear()
+    result = client.post("/rotate", json={"subdir": f"dir1/{FOLDER}", "file": FILE}).json()
+    assert result["immich"] is True
+    client.post(f"/api/undo/{result['batch']}")
+    assert calls == [("faces", [rel]), ("faces", [rel])]
 
 
 @pytest.mark.parametrize("path", ["/", "/?subdir=dir1", "/history"])

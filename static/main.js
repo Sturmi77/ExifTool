@@ -28,7 +28,7 @@ const gaps = new Map(); // Dateiname -> { date, gps, request }
 const phone = window.matchMedia("(max-width: 760px)");
 
 // ── Meldungen ──────────────────────────────────────────────────────────────
-function showMessage(text, { error = false, batch = null } = {}) {
+function showMessage(text, { error = false, batch = null, inImmich = null } = {}) {
   const box = $("message");
   box.hidden = false;
   box.classList.toggle("message-error", error);
@@ -41,9 +41,11 @@ function showMessage(text, { error = false, batch = null } = {}) {
       button.disabled = true;
       try {
         showMessage(await undoBatch(batch, (n) => { button.textContent = `${n} zurückgesetzt …`; }));
-        reportImmich();
+        // Nach dem Drehen gibt es keinen Stand zum Abwarten, nur einen Hinweis.
+        if (inImmich === null) reportImmich();
+        else if (inImmich) noteFaces();
       } catch (error) {
-        showMessage(error.message, { error: true, batch });
+        showMessage(error.message, { error: true, batch, inImmich });
       }
       refreshPhotos();
       loadGaps();
@@ -371,6 +373,10 @@ async function reportImmich() {
   }
 }
 
+function noteFaces() {
+  $("message").append(el("span", { textContent: " Immich erneuert Vorschau und Gesichter im Hintergrund." }));
+}
+
 // Nach dem Schreiben Bild, Raster und Werte neu holen.
 function refreshPhotos() {
   photoVersion = Date.now();
@@ -385,8 +391,8 @@ async function rotate(direction) {
   const name = items[current].dataset.name;
   try {
     const result = await api("/rotate", { body: { subdir, file: name, direction } });
-    showMessage(`${name} gedreht.`, { batch: result.batch });
-    reportImmich();
+    showMessage(`${name} gedreht.`, { batch: result.batch, inImmich: result.immich });
+    if (result.immich) noteFaces();
   } catch (error) {
     showMessage(`Fehler beim Drehen: ${error.message}`, { error: true });
   }

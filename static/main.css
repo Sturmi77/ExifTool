@@ -1035,6 +1035,13 @@ button.over:disabled {
   flex: 1 1 12rem;
 }
 
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+
 .scan-bar progress {
   flex-basis: 100%;
 }

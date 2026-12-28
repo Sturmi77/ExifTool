@@ -120,6 +120,21 @@ class ChangeLog:
         ]
         return result
 
+    def turned(self) -> dict[str, str]:
+        """Photos that are turned differently than before -> time of the last change."""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT e.relpath, MAX(b.created_at) FROM entries e JOIN batches b ON b.id = e.batch_id
+                WHERE b.tags LIKE '%"Orientation"%' AND e.after IS NOT NULL AND e.undone_at IS NULL
+                    -- Nach einem Fehler beim Schreiben ist der Wert gleich geblieben.
+                    AND CAST(COALESCE(json_extract(e.before, '$."IFD0:Orientation"'), 1) AS TEXT)
+                     <> CAST(COALESCE(json_extract(e.after, '$."IFD0:Orientation"'), 1) AS TEXT)
+                GROUP BY e.relpath
+                """
+            ).fetchall()
+        return dict(rows)
+
     def list_batches(self, limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
         with self._lock:
             total = self._conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0]

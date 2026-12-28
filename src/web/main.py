@@ -14,6 +14,7 @@ from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
 from src.core.gap_index import GapIndex, GapQuery, default_db_path, folder_ancestors
 from src.core.gap_scanner import GapScanner
+from src.core.face_refresh import FaceRefresher
 from src.core.immich import Immich, ImmichError, LibraryRefresher
 from src.core.nightly import DailyTask, parse_time
 from src.core.orientation import Detector, OrientationCheck, OrientationStore, model_path
@@ -67,6 +68,7 @@ login = Login.from_env()
 # Alles rund um Immich ist optional und ohne Konfiguration None.
 immich = Immich.from_env()
 library = LibraryRefresher(immich) if immich and immich.path_map else None
+faces = FaceRefresher(default_db_path("faces.sqlite"), immich) if library else None
 photo_import = PhotoImport.from_env(
     default_db_path("import.sqlite"), immich, scan_exiftool, BASE_PHOTOS_DIR
 )
@@ -97,6 +99,8 @@ async def _lifespan(_app: FastAPI):
         daily_scan.start()
     if orientation:
         orientation.find_copies()
+    if faces:
+        faces.start()
     if not login.enabled:
         logger.warning("AUTH_PASSWORD_HASH fehlt: Zugriff ohne Anmeldung möglich")
     yield
@@ -107,6 +111,8 @@ async def _lifespan(_app: FastAPI):
         photo_import.close()
     if orientation:
         orientation.close()
+    if faces:
+        faces.close()
     if immich:
         immich.close()
     gap_index.close()
@@ -168,8 +174,10 @@ def _refresh_index(paths: list[Path]) -> None:
 
 def _after_write(paths: list[Path], rotated: bool = False) -> None:
   _refresh_index(paths)
-  if library:
-    library.submit([_rel(path) for path in paths], thumbnails=rotated)
+  # Gedrehte Fotos brauchen in Immich auch eine neue Vorschau und neue Gesichter.
+  receiver = faces if rotated else library
+  if receiver:
+    receiver.submit([_rel(path) for path in paths])
 
 
 def _checked(paths: Iterable[Path]) -> list[Path]:
@@ -463,7 +471,8 @@ def rotate(
   if orientation:
     orientation.store.forget([_rel(path)])
   _after_write([path], rotated=True)
-  return {"ok": True, "batch": result.batch_id}
+  in_immich = bool(faces and immich.library_path(_rel(path)))
+  return {"ok": True, "batch": result.batch_id, "immich": in_immich}
 
 
 # Obergrenze je Anfrage: Der Browser schickt grosse Auswahlen in Portionen,
@@ -654,6 +663,26 @@ def immich_refresh_status():
   return library.status() if library else {"pending": 0, "updated": 0, "missing": 0, "error": None}
 
 
+FACES_OFF = JSONResponse({"error": "Immich ist nicht eingerichtet."}, status_code=404)
+
+
+@app.get("/api/immich/faces")
+def faces_status():
+  """Gedrehte Fotos, deren Gesichter Immich neu sucht; todo: noch nie gemeldet."""
+  if faces is None:
+    return FACES_OFF
+  return {**faces.status(), "todo": len(faces.unreported(change_log.turned()))}
+
+
+@app.post("/api/immich/faces")
+def report_turned_photos():
+  """Frueher gedrehte und bisher nicht gefundene Fotos melden."""
+  if faces is None:
+    return FACES_OFF
+  faces.submit({*faces.unreported(change_log.turned()), *faces.missing()})
+  return faces_status()
+
+
 class ImportRequest(BaseModel):
   upload: bool = False
   include_undated: bool = False
@@ -763,6 +792,7 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
       "page": page,
       "pages": pages,
       "job": _rotation_status(),
+      "faces": faces is not None,
     },
   )
 
@@ -860,7 +890,7 @@ def _turn_suggested(body: RotationTurn):
   else:
     orientation.store.set_state(rels, "turned")
     _still_valid(list(turns))
-  _after_write(list(turns), rotated=True)
+  _after_write(result.files, rotated=True)
   return {
     "batch": result.batch_id,
     "changed": result.changed,

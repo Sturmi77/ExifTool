@@ -55,9 +55,9 @@ def test_refresh_only_touches_mapped_library_files(server, immich):
     refresher = LibraryRefresher(immich)
     refresher.submit(["dir1/a.jpg"])
     assert refresher.status()["pending"] == 0
-    refresher.submit(["dir2/a.jpg", "dir2/fehlt.jpg"], thumbnails=True)
+    refresher.submit(["dir2/a.jpg", "dir2/fehlt.jpg"])
     wait_for(lambda: not refresher.status()["pending"])
-    assert server.jobs == [("refresh-metadata", ["id-a"]), ("regenerate-thumbnail", ["id-a"])]
+    assert server.jobs == [("refresh-metadata", ["id-a"])]
     assert refresher.status() == {"pending": 0, "updated": 1, "missing": 1, "error": None}
 
     server.down = True

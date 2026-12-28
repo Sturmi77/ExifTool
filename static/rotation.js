@@ -130,6 +130,7 @@ function busy(on) {
 
 // Ist die Seite abgearbeitet, bleibt die Meldung mit „Rückgängig machen“ stehen.
 function offerMore() {
+  loadFaces();
   api("/api/rotation").then(render).catch(() => {}); // offene Vorschläge neu zählen
   if (cards().length) return;
   const rest = Number($("total").textContent);
@@ -206,6 +207,40 @@ if ($("turn")) {
   $("keep").addEventListener("click", keep);
   updateSelection();
 }
+
+// ── Gesichter in Immich ────────────────────────────────────────────────────
+let facesTimer;
+function renderFaces(state) {
+  const parts = [];
+  if (state.waiting) parts.push(`${photos(state.waiting)} in Arbeit`);
+  if (state.done) parts.push(`${count(state.done)} erledigt`);
+  if (state.missing) parts.push(`${count(state.missing)} dort nicht gefunden`);
+  const again = state.todo + state.missing;
+  $("faces").hidden = !parts.length && !again && !state.error;
+  $("faces").querySelector("span").textContent = `Gesichter in Immich nach dem Drehen: ${parts.join(", ") || "noch nichts gemeldet"}.` +
+    (state.error ? ` ${state.error} Neuer Versuch in einer Minute.` : "");
+  $("faces-start").hidden = !again;
+  $("faces-start").disabled = false;
+  $("faces-start").textContent = state.todo ? `Frühere Drehungen nachholen (${count(again)})` : "Nicht gefundene erneut suchen";
+  clearTimeout(facesTimer);
+  if (state.waiting) facesTimer = setTimeout(loadFaces, 5000);
+}
+
+async function loadFaces(options) {
+  if (!$("faces")) return;
+  try {
+    renderFaces(await api("/api/immich/faces", options));
+  } catch {
+    clearTimeout(facesTimer);
+    $("faces-start").disabled = false;
+    facesTimer = setTimeout(loadFaces, 30000); // kurze Ausfälle übergehen
+  }
+}
+$("faces-start")?.addEventListener("click", () => {
+  $("faces-start").disabled = true;
+  loadFaces({ method: "POST" });
+});
+loadFaces();
 
 const job = JSON.parse($("check-bar").dataset.job);
 render(job);
