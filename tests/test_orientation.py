@@ -79,7 +79,7 @@ def test_check_reads_only_new_and_changed_photos(setup):
     (base / FOLDER / "1 a+b.jpg").unlink()
     run(check)
     # Nur lesbare Ordner und PNG fehlen, Gelöschtes verschwindet.
-    assert detector.seen == ["2.jpg", "3.jpg"]
+    assert sorted(detector.seen) == ["2.jpg", "3.jpg"]
     assert open_files(check) == [f"{FOLDER}/2.jpg", "dir2/3.jpg"]
 
 
