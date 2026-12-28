@@ -2,6 +2,7 @@
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from src.core.change_log import ChangeLog
 from src.core.gap_index import GapIndex
 from src.core.gap_scanner import GapScanner, row_from_meta
 from src.web import main
@@ -75,6 +76,7 @@ def _seeded_scanner(tmp_path, monkeypatch):
     scanner = GapScanner(index, FakeExif(), tmp_path, writable_fn=lambda p: True)
     monkeypatch.setattr(main, "gap_scanner", scanner)
     monkeypatch.setattr(main, "gap_index", index)
+    monkeypatch.setattr(main, "change_log", ChangeLog(tmp_path / "changes.sqlite"))
     return index
 
 

@@ -1,0 +1,56 @@
+{% extends "index.html" %}
+{% from "_icons.html" import icon, marks %}
+{% block title %}Übersicht{% endblock %}
+{% macro amount(n) %}{{ "{:,}".format(n).replace(",", ".") }}{% endmacro %}
+
+{% block main %}
+  <main class="page">
+    <header class="scan-bar">
+      <div class="bar-title"><h1>Übersicht</h1></div>
+      {% if gaps.date %}<button type="button" data-next="date" class="primary">Nächster Ordner ohne Datum</button>{% endif %}
+      {% if gaps.gps %}<button type="button" data-next="gps">Nächster Ordner ohne Ort</button>{% endif %}
+    </header>
+    {% if message %}<p class="message message-error" role="alert">{{ message }}</p>{% endif %}
+
+    <div class="stats">
+      {% if gaps.photos %}
+        <a href="/gaps?missing_date=1&amp;writable=rw"><b>{{ amount(gaps.date) }}</b>{{ icon("date") }} ohne Datum</a>
+        <a href="/gaps?missing_gps=1&amp;writable=rw"><b>{{ amount(gaps.gps) }}</b>{{ icon("place") }} ohne Ort</a>
+      {% else %}
+        <a href="/gaps"><b>?</b>Noch kein Scan im Lückenfinder</a>
+      {% endif %}
+      {% if turns is not none %}<a href="/rotation"><b>{{ amount(turns) }}</b>{{ icon("rotation") }} Drehvorschläge</a>{% endif %}
+      {% if imports is not none %}<a href="/import"><b>{{ amount(imports) }}</b>{{ icon("import") }} offen im Import</a>{% endif %}
+    </div>
+
+    <section>
+      <h2>Ordner</h2>
+      {% if subdirs %}
+        <ul class="dir-list">
+          {% for name, label in subdirs %}
+            <li><a href="/?subdir={{ name | urlencode }}">{{ icon("folder") }}<span>{{ label }}</span>{{ marks(name) }}</a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="empty">Keine Ordner gefunden.</p>
+      {% endif %}
+    </section>
+
+    {% if batches %}
+      <section class="panel">
+        <h2>Letzte Änderungen</h2>
+        <ul class="recent">
+          {% for b in batches %}
+            <li>
+              <a href="/history?batch={{ b.id }}">{{ b.action }}</a>
+              <span class="hint">{{ folder_label(b.folder) }}, {{ amount(b.files) }} {{ "Foto" if b.files == 1 else "Fotos" }}</span>
+              {% if b.undone == b.files %}<span class="badge">zurückgesetzt</span>{% endif %}
+              <time class="hint" datetime="{{ b.created_at }}">{{ b.created_at }}</time>
+            </li>
+          {% endfor %}
+        </ul>
+        <a href="/history">Ganzer Verlauf</a>
+      </section>
+    {% endif %}
+  </main>
+{% endblock %}

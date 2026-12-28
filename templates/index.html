@@ -1,6 +1,6 @@
 {% set current = "editor" %}
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% from "_icons.html" import icon, marks %}
 {% block title %}{{ breadcrumb[-1].label }}{% endblock %}
 {% block styles %}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -14,8 +14,6 @@
   <script src="{{ asset('main.js') }}" defer></script>
 {% endblock %}
 {% block body_attrs %}data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}" data-gap="{{ gap }}" data-immich="{{ 1 if immich else 0 }}"{% endblock %}
-
-{% macro marks(path) %}<small class="marks" data-folder="{{ path }}" hidden><i data-gap="date">{{ icon("date") }}<b></b></i><i data-gap="gps">{{ icon("place") }}<b></b></i></small>{% endmacro %}
 
 {% block side %}
   <nav class="tree" aria-label="Ordner">
@@ -66,10 +64,11 @@
       {% if files %}
         <div class="chips filters" id="filters" role="group" aria-label="Fotos filtern">
           <button type="button" data-filter="" aria-pressed="true">Alle</button>
-          <button type="button" data-filter="date" aria-pressed="false" disabled>Ohne Datum …</button>
-          <button type="button" data-filter="gps" aria-pressed="false" disabled>Ohne Ort …</button>
+          <button type="button" data-filter="date" aria-pressed="false" disabled>{{ icon("date") }}<span>Ohne Datum …</span></button>
+          <button type="button" data-filter="gps" aria-pressed="false" disabled>{{ icon("place") }}<span>Ohne Ort …</span></button>
           <span id="filter-note" class="hint" role="status"></span>
           <button type="button" id="filter-retry" hidden>Erneut versuchen</button>
+          <button type="button" id="next-folder" data-next>Nächster Ordner mit Lücken</button>
         </div>
         <ul id="file-list" class="file-list grid">
           {% for f in files %}
@@ -180,6 +179,8 @@
 {% endblock %}
 
 {% block after %}
+  <template id="flag-date">{{ icon("date") }}</template>
+  <template id="flag-gps">{{ icon("place") }}</template>
   <div id="message" class="message toast" role="status" hidden></div>
   <dialog id="review" class="review">
     <h2>Änderungen prüfen</h2>

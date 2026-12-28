@@ -497,6 +497,17 @@ class GapIndex:
                 result[folder] = {"date": row["date"], "gps": row["gps"]}
         return result
 
+    def folders_with_gaps(self, gap: str = "") -> list[str]:
+        """Folders that directly hold writable photos without date and/or place, in tree order."""
+        missing = {"date": "has_date = 0", "gps": "has_gps = 0"}.get(
+            gap, "(has_date = 0 OR has_gps = 0)"
+        )
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT relpath FROM files WHERE writable = 1 AND {missing}"
+            ).fetchall()
+        return sorted({r["relpath"].rpartition("/")[0] for r in rows}, key=lambda p: p.split("/"))
+
     def gap_counts(self, query: GapQuery) -> dict:
         """Photos and gaps in scope; the gap filter itself is ignored."""
         scope = replace(

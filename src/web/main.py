@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
-from src.core.gap_index import GapIndex, default_db_path, folder_ancestors
+from src.core.gap_index import GapIndex, GapQuery, default_db_path, folder_ancestors
 from src.core.gap_scanner import GapScanner
 from src.core.immich import Immich, ImmichError, LibraryRefresher
 from src.core.nightly import DailyTask, parse_time
@@ -281,10 +281,21 @@ def index(
       wanted.add(selected)
     checked_names = [name for name in rel_files if name in wanted]
 
+  start = {}
+  if not subdir and not files:
+    start = {
+      "gaps": gap_index.gap_counts(GapQuery(writable="rw")),
+      "turns": len(orientation.store.candidates()) if orientation else None,
+      "imports": photo_import.store.open_count() if photo_import else None,
+      "batches": change_log.list_batches(5)[0],
+      "folder_label": _folder_label,
+    }
+
   return templates.TemplateResponse(
     request=request,
-    name="index.html",
+    name="home.html" if start else "index.html",
     context={
+      **start,
       "subdir": subdir,
       "subdirs": subdirs,
       "tree": _folder_tree(subdir),
@@ -315,6 +326,32 @@ def folder_gaps(subdir: str = ""):
   paths = [node["path"] for node in _folder_tree(subdir)]
   known = gap_index.open_gaps(paths)
   return {"folders": {path: known.get(path) for path in paths}}
+
+
+@app.get("/api/folders/next")
+def next_folder(subdir: str = "", gap: Literal["", "date", "gps"] = ""):
+  """Naechster Ordner mit offenen Luecken in der Reihenfolge des Baums, am Ende von vorn."""
+  folders = [path for path in gap_index.folders_with_gaps(gap) if path != subdir]
+  here = subdir.split("/")
+  for path in sorted(folders, key=lambda p: (p.split("/") < here, p.split("/"))):
+    try:
+      if resolve_folder(BASE_PHOTOS_DIR, path).is_dir():
+        return {"folder": path}
+    except ValueError:
+      continue  # seit dem Scan gesperrt
+  return {"folder": None}
+
+
+@app.get("/api/jobs")
+def running_jobs():
+  """Laufende Vorgaenge fuer die Navigation, Schluessel wie dort."""
+  jobs = {"gaps": gap_scanner, "rotation": orientation, "import": photo_import}
+  result = {}
+  for key, job in jobs.items():
+    if job and job.is_running():
+      status = job.status()
+      result[key] = {name: status.get(name) for name in ("done", "total", "eta_seconds")}
+  return result
 
 
 @app.get("/browse", response_class=JSONResponse)

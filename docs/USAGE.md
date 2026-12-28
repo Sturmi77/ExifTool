@@ -31,6 +31,9 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
 
 ## 1. Ordner & Dateien
 
+Die Startseite zeigt, was noch offen ist, und die letzten Änderungen. Läuft ein Scan, eine Drehungsprüfung oder
+ein Import, steht der Fortschritt auf jeder Seite in der Navigation und im Titel des Browser-Tabs.
+
 | Bereich | Inhalt |
 |---|---|
 | Links | Navigation und Ordnerbaum, aufgeklappt bis zum aktuellen Ordner |
@@ -47,6 +50,8 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
   Stecknadel für Fotos ohne Ort. Die Anzahl erscheint beim Zeigen mit der Maus und an den Ordnerkacheln. Gezählt
   werden änderbare Fotos nach dem letzten Scan im Lückenfinder, Änderungen in der App sofort. Ein **?** heißt:
   noch nicht gescannt.
+- **Nächster Ordner mit Lücken** springt zum nächsten Ordner im Baum und beginnt am Ende von vorn. Mit
+  **Ohne Datum** oder **Ohne Ort** als Filter zählt nur diese Lücke. Auch hier gilt der letzte Scan.
 - **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
 - Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
 - Hell oder dunkel richtet sich nach der Einstellung des Geräts.

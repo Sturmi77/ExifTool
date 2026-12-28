@@ -44,6 +44,7 @@ function render(job) {
 }
 
 async function poll() {
+  watchJobs();
   let job;
   do {
     await new Promise((resolve) => setTimeout(resolve, 1500));

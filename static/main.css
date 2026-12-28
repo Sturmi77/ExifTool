@@ -520,13 +520,23 @@ progress {
   gap: 0.25rem;
 }
 
+.flags .badge b {
+  font-weight: inherit;
+}
+
+.grid .flags .badge b {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
 /* Klicks gehen durch die Markierung auf das Foto. */
 .grid .flags {
   position: absolute;
   top: 8px;
   right: 8px;
-  flex-direction: column;
-  align-items: flex-end;
   pointer-events: none;
 }
 
@@ -820,6 +830,47 @@ button.over:disabled {
   padding: 0 0.8rem;
   border-radius: 17px;
   font-size: 0.9rem;
+}
+
+.chips .icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 0.35rem;
+  vertical-align: -3px;
+}
+
+#next-folder {
+  margin-left: auto;
+}
+
+.app-nav small {
+  margin-left: auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.recent li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.8rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.recent time {
+  margin-left: auto;
+}
+
+.stats .icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+
+.page section > h2 {
+  margin-bottom: 0.6rem;
 }
 
 .chips button[aria-pressed="true"] {
@@ -1372,6 +1423,17 @@ button.over:disabled {
     display: none;
   }
 
+  .app-nav a {
+    position: relative;
+  }
+
+  .app-nav small {
+    position: absolute;
+    right: 2px;
+    bottom: 0;
+    font-size: 0.68rem;
+  }
+
   .app-nav a,
   .app-nav button {
     justify-content: center;
@@ -1442,6 +1504,14 @@ button.over:disabled {
     display: inline;
   }
 
+  .app-nav small {
+    top: 2px;
+    right: auto;
+    bottom: auto;
+    left: calc(50% + 10px);
+    white-space: nowrap;
+  }
+
   .editor,
   .editor.no-photo {
     grid-template-columns: minmax(0, 1fr);
@@ -1467,8 +1537,11 @@ button.over:disabled {
   }
 
   .grid .flags .badge {
-    padding: 0 0.35rem;
-    font-size: 0.68rem;
+    padding: 0.05rem 0.25rem;
+  }
+
+  #next-folder {
+    margin-left: 0;
   }
 
   .grid .file-link span,

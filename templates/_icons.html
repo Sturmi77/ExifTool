@@ -16,3 +16,4 @@
   "large": '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
 } %}
 {% macro icon(name) %}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ paths[name] | safe }}</svg>{% endmacro %}
+{% macro marks(path) %}<small class="marks" data-folder="{{ path }}" hidden><i data-gap="date">{{ icon("date") }}<b></b></i><i data-gap="gps">{{ icon("place") }}<b></b></i></small>{% endmacro %}

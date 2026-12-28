@@ -29,11 +29,14 @@ def client(tmp_path, monkeypatch, fake_exiftool):
     log = ChangeLog(tmp_path / "changes.sqlite")
     monkeypatch.setattr(main, "BASE_PHOTOS_DIR", base)
     monkeypatch.setattr(main, "exiftool", fake_exiftool)
+    index = GapIndex(tmp_path / "index.sqlite")
+    monkeypatch.setattr(main, "gap_index", index)
     monkeypatch.setattr(main, "change_log", log)
     monkeypatch.setattr(main, "editor", PhotoEditor(fake_exiftool, log))
     monkeypatch.setattr(main, "places", Places(tmp_path / "places.json"))
     monkeypatch.setattr(main, "_refresh_index", lambda paths: None)
     yield TestClient(main.app, follow_redirects=False)
+    index.close()
     log.close()
 
 
@@ -56,16 +59,17 @@ def test_every_link_works_with_special_characters(client):
     assert "onclick" not in page.text
 
 
+def row(relpath, has_date, has_gps, writable=1):
+    return FileRow(relpath, "dir1", 1, 1, True, bool(has_date), bool(has_gps), True,
+                   None, 1, None, None, None, bool(writable), "")
+
+
 def test_folders_show_where_photos_need_work(client, tmp_path, monkeypatch):
     index = GapIndex(tmp_path / "gaps.sqlite")
     monkeypatch.setattr(main, "gap_index", index)
     base = main.BASE_PHOTOS_DIR
     (base / "dir1/Fertig").mkdir()
     (base / "dir1/Neu").mkdir()
-
-    def row(relpath, has_date, has_gps, writable=1):
-        return FileRow(relpath, "dir1", 1, 1, True, bool(has_date), bool(has_gps), True,
-                       None, 1, None, None, None, bool(writable), "")
 
     index.upsert_files([
         row(f"dir1/{FOLDER}/a.jpg", 0, 0), row(f"dir1/{FOLDER}/tief/b.jpg", 1, 0),
@@ -375,3 +379,52 @@ def test_browser_tab_names_the_tool(client, path):
     assert "<title>ExifTool – " in page.text
     for link in re.findall(r'<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"', page.text):
         assert client.get(link).status_code == 200
+
+
+def test_overview_counts_open_work(client):
+    assert "Noch kein Scan" in client.get("/").text
+    main.gap_index.upsert_files([
+        row("dir1/a.jpg", 0, 0), row("dir1/b.jpg", 1, 0), row("dir1/c.jpg", 0, 0, writable=0),
+    ])
+    client.post("/api/apply", json=body(lat=1, lon=2))
+    page = client.get("/")
+    numbers = re.findall(r"<b>([^<]+)</b>", page.text)
+    assert numbers[:2] == ["1", "2"]
+    assert "/history?batch=1" in page.text
+    for link in links(page):
+        if not link.startswith("/gaps"):  # eigener Index, siehe test_gaps_api
+            assert client.get(link).status_code == 200, link
+
+
+def test_next_folder_follows_the_tree_and_starts_over(client):
+    base = main.BASE_PHOTOS_DIR
+    for name in ("A", "B & C", "Ort"):
+        (base / "dir1" / name).mkdir()
+    main.gap_index.upsert_files([
+        row("dir1/A/x.jpg", 0, 1), row("dir1/B & C/x.jpg", 0, 0), row("dir1/Ort/x.jpg", 1, 0),
+        row("dir1/weg/x.jpg", 0, 0), row("dir1/nur-lesen/x.jpg", 0, 0, writable=0),
+    ])
+
+    def after(subdir, gap=""):
+        return client.get("/api/folders/next", params={"subdir": subdir, "gap": gap}).json()["folder"]
+
+    assert after("") == "dir1/A"
+    assert after("dir1/A") == "dir1/B & C"
+    assert after("dir1/B & C", "date") == "dir1/A"
+    assert after("dir1/B & C", "gps") == "dir1/Ort"
+
+
+def test_navigation_shows_running_jobs(client, monkeypatch):
+    class Job:
+        def __init__(self, running):
+            self.running = running
+
+        def is_running(self):
+            return self.running
+
+        def status(self):
+            return {"done": 5, "total": 40, "eta_seconds": 60, "folder": "geheim"}
+
+    monkeypatch.setattr(main, "gap_scanner", Job(False))
+    monkeypatch.setattr(main, "orientation", Job(True))
+    assert client.get("/api/jobs").json() == {"rotation": {"done": 5, "total": 40, "eta_seconds": 60}}

@@ -5,6 +5,9 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Startseite als Übersicht: offene Lücken, Drehvorschläge, Import und letzte Änderungen.
+- „Nächster Ordner mit Lücken“ springt im Editor zum nächsten Ordner, passend zum gewählten Filter.
+- Laufende Scans, Drehungsprüfungen und Importe zeigen ihren Fortschritt auf jeder Seite in der Navigation und im Tab-Titel.
 - Eigenes Icon im Browser-Tab und auf dem Startbildschirm, jeder Seitentitel beginnt mit „ExifTool“.
 - Drehung prüfen (`/rotation`): findet vermutlich falsch gedrehte Fotos und zeigt sie mit Vorschlag. Drehen verlustfrei und rückgängig, „Passt so“ wird gemerkt. Läuft ganz auf dem eigenen Server.
 - Lückenfinder: einzelne Ordner scannen, außerdem alles neu einlesen, auch unveränderte Fotos.

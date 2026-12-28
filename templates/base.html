@@ -19,7 +19,7 @@
       <p class="brand"><img src="{{ asset('icon.svg') }}" alt="" width="26" height="26" /><span>ExifTool GUI</span></p>
       <nav class="app-nav" aria-label="Bereiche">
         {% for href, key, label in nav_items() %}
-          <a href="{{ href }}" title="{{ label }}" {% if key == current %}class="current" aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>
+          <a href="{{ href }}" title="{{ label }}" {% if key == current %}class="current" aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span><small data-job="{{ key }}" hidden></small></a>
         {% endfor %}
         {% if login_enabled() %}
           <form method="post" action="/logout" class="logout"><button type="submit" title="Abmelden">{{ icon("logout") }}<span>Abmelden</span></button></form>
