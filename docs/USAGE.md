@@ -166,7 +166,7 @@ Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Ausw
 Über die Navigation **Drehung** (oder direkt `/rotation`) schlägt die App Fotos vor, die vermutlich falsch gedreht sind.
 
 1. Links einen Ordner wählen und **Diesen Ordner prüfen**. Ohne Auswahl prüft **Alle Ordner prüfen** alles.
-2. Jeder Vorschlag zeigt links das Foto wie jetzt und rechts wie vorgeschlagen. Ein Klick wählt ihn aus.
+2. Jeder Vorschlag zeigt links das Foto wie jetzt und rechts, farbig umrandet, das gedrehte. Ein Klick wählt ihn aus.
 3. **Drehen** ändert nur das EXIF-Orientierungs-Tag, verlustfrei und mit Eintrag im Verlauf.
    **Passt so** merkt sich, dass das Foto richtig steht.
 
