@@ -87,14 +87,34 @@ def test_every_asset_of_a_file_needs_its_new_preview(server, faces):
     assert server.jobs[-1] == ("refresh-faces", ["id-b", "id-b2"])
 
 
-def test_photo_turned_again_starts_over(server, faces):
+def test_photo_turned_again_waits_for_its_own_preview(server, faces):
     faces.submit([A])
     faces.step()
-    server.previews["id-a"] = "neu"
-    faces.submit([A])
+    faces.submit([A])  # die erste Vorschau ist noch in Arbeit
+    assert faces.step() and len(server.jobs) == 2
+    server.previews["id-a"] = "erste Drehung"
     assert faces.step()
-    assert "refresh-faces" not in names(server)
-    server.previews["id-a"] = "noch neuer"
+    assert names(server)[2:] == ["refresh-metadata", "regenerate-thumbnail"]
+    server.previews["id-a"] = "zweite Drehung"
+    assert not faces.step()
+    assert names(server)[4:] == ["refresh-faces"]
+
+
+def test_photo_turned_while_asking_gets_another_round(server, faces, immich, monkeypatch):
+    faces.submit([A])
+    run_job = immich.run_job
+
+    def turn_again(ids, name):
+        run_job(ids, name)
+        if len(server.jobs) == 2:
+            faces.submit([A])
+
+    monkeypatch.setattr(immich, "run_job", turn_again)
+    faces.step()
+    server.previews["id-a"] = "erste Drehung"
+    assert faces.step()
+    assert "refresh-faces" not in names(server) and len(server.jobs) == 4
+    server.previews["id-a"] = "zweite Drehung"
     assert not faces.step()
 
 

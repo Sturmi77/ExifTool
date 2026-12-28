@@ -73,6 +73,7 @@ class ChangeResult:
     changed: int
     total: int
     error: str | None = None
+    files: list[Path] = field(default_factory=list)  # tatsächlich geändert
 
 
 @dataclass
@@ -126,8 +127,8 @@ class PhotoEditor:
         self.log.finish(
             batch_id, {rels[path]: values for path, values in after.items()}, error
         )
-        changed = sum(not same_values(before[p], after[p]) for p in before)
-        return ChangeResult(batch_id, changed, len(files), error)
+        changed = [path for path in files if not same_values(before[str(path)], after[str(path)])]
+        return ChangeResult(batch_id, len(changed), len(files), error, changed)
 
     def plan(self, files: list[Path], change: Change) -> list[PlanItem]:
         """Work out old and new values without writing anything."""

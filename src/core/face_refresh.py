@@ -35,7 +35,9 @@ class FaceRefresher:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         # state: '' wartet, 'preview' Vorschau angefordert, 'done', 'missing' nicht in Immich
-        # rev: Wird das Foto währenddessen noch einmal gedreht, beginnt es von vorn.
+        # rev: Stand, für den die Zeile gilt.
+        # again: Noch einmal gedreht, während Immich an der Vorschau saß. Diese muss erst
+        # fertig sein, sonst gälte sie als die Vorschau zur neuen Drehung.
         self._conn.execute(
             """
             CREATE TABLE IF NOT EXISTS photos (
@@ -44,7 +46,8 @@ class FaceRefresher:
                 rev INTEGER NOT NULL,
                 state TEXT NOT NULL DEFAULT '',
                 previews TEXT,
-                since REAL
+                since REAL,
+                again INTEGER NOT NULL DEFAULT 0
             )
             """
         )
@@ -65,7 +68,7 @@ class FaceRefresher:
                 """
                 INSERT INTO photos (relpath, added_at, rev) VALUES (?, ?, ?)
                 ON CONFLICT(relpath) DO UPDATE SET added_at=excluded.added_at, rev=excluded.rev,
-                    state='', previews=NULL, since=NULL
+                    again=(state='preview'), state=CASE state WHEN 'preview' THEN state ELSE '' END
                 """,
                 rows,
             )
@@ -100,11 +103,19 @@ class FaceRefresher:
                 "SELECT * FROM photos WHERE state=? ORDER BY rev, relpath LIMIT ?", (state, limit)
             ).fetchall()
 
-    def _set(self, rows: list[sqlite3.Row], state: str, previews: dict[str, str] | None = None) -> None:
+    def _set(self, rows: list[sqlite3.Row], state: str) -> None:
         with self._lock, self._conn:
             self._conn.executemany(
-                "UPDATE photos SET state=?, previews=?, since=? WHERE relpath=? AND rev=?",
-                [(state, (previews or {}).get(row["relpath"]), time.time(), row["relpath"], row["rev"])
+                "UPDATE photos SET state=?, again=0 WHERE relpath=? AND rev=?",
+                [(state, row["relpath"], row["rev"]) for row in rows],
+            )
+
+    def _set_requested(self, rows: list[sqlite3.Row], assets: dict[str, list[dict]]) -> None:
+        """Remember the old previews; a turn since *rows* were read needs another round."""
+        with self._lock, self._conn:
+            self._conn.executemany(
+                "UPDATE photos SET state='preview', previews=?, since=?, again=(rev<>?) WHERE relpath=?",
+                [(json.dumps(self._previews(assets[row["relpath"]])), time.time(), row["rev"], row["relpath"])
                  for row in rows],
             )
 
@@ -144,10 +155,7 @@ class FaceRefresher:
             self.immich.run_job(ids, "refresh-metadata")
             self.immich.run_job(ids, "regenerate-thumbnail")
             # Erst jetzt weiterrücken: Nach einem Abbruch wird lieber doppelt angefragt.
-            self._set(
-                [row for row in rows if row["relpath"] in assets], "preview",
-                {rel: json.dumps(self._previews(found)) for rel, found in assets.items()},
-            )
+            self._set_requested([row for row in rows if row["relpath"] in assets], assets)
             self._progress = time.time()
 
     def _check_previews(self) -> None:
@@ -170,6 +178,8 @@ class FaceRefresher:
                 if row["relpath"] in assets
                 and time.time() - max(row["since"], self._progress) > PATIENCE
             ]
+        self._set([row for row in ready if row["again"]], "")
+        ready = [row for row in ready if not row["again"]]
         if ready:
             self.immich.run_job(
                 [asset["id"] for row in ready for asset in assets[row["relpath"]]], "refresh-faces"

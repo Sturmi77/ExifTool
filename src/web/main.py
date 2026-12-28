@@ -890,7 +890,7 @@ def _turn_suggested(body: RotationTurn):
   else:
     orientation.store.set_state(rels, "turned")
     _still_valid(list(turns))
-  _after_write(list(turns), rotated=True)
+  _after_write(result.files, rotated=True)
   return {
     "batch": result.batch_id,
     "changed": result.changed,
