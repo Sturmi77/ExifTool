@@ -12,6 +12,7 @@ class FakeImmich:
         self.permissions = ["asset.read", "asset.upload", "job.create"]
         self.assets: dict[str, dict] = {}  # sha1 -> asset
         self.library: dict[str, str] = {}  # originalPath -> id
+        self.previews: dict[str, str] = {}  # id -> thumbhash
         self.jobs: list[tuple[str, list[str]]] = []
         self.uploads: list[dict] = []
         self.fail_names: set[str] = set()
@@ -34,7 +35,8 @@ class FakeImmich:
             return httpx.Response(200, json={"results": [self.check(a) for a in body["assets"]]})
         if route == "POST /api/search/metadata":
             wanted = body["filter"]["originalPath"]["in"]
-            items = [{"id": self.library[p], "originalPath": p} for p in wanted if p in self.library]
+            items = [{"id": self.library[p], "originalPath": p,
+                      "thumbhash": self.previews.get(self.library[p], "alt")} for p in wanted if p in self.library]
             return httpx.Response(200, json={"assets": {"items": items, "nextPage": None}})
         if route == "POST /api/assets/jobs":
             self.jobs.append((body["name"], body["assetIds"]))

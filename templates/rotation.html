@@ -36,6 +36,9 @@
       <button type="button" id="check-start" {% if not photos %}class="primary"{% endif %}>{{ "Diesen Ordner prüfen" if folder else "Alle Ordner prüfen" }}</button>
       <progress id="check-progress" hidden></progress>
     </header>
+    {% if faces %}
+      <p id="faces" class="hint faces" hidden><span role="status"></span> <button type="button" id="faces-start" hidden></button></p>
+    {% endif %}
     <p id="check-error" class="message message-error" role="alert" hidden></p>
 
     {% if subfolders %}

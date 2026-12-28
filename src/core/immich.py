@@ -91,21 +91,30 @@ class Immich:
                 return self.path_map[ours] + relpath[len(ours):]
         return None
 
-    def refresh(self, paths: list[str], thumbnails: bool = False) -> int:
-        """Let Immich read the given library files again; returns the matches."""
-        found = 0
+    def find(self, paths: list[str]) -> dict[str, list[dict]]:
+        """Library assets by path; one file can belong to several libraries."""
+        found: dict[str, list[dict]] = {}
         for start in range(0, len(paths), PORTION):
             portion = paths[start:start + PORTION]
             data = self._call("POST", "search/metadata", json={
                 "filter": {"originalPath": {"in": portion}}, "size": 1000,
             })
-            ids = [a["id"] for a in data["assets"]["items"] if a["originalPath"] in portion]
-            if not ids:
-                continue
-            for name in ("refresh-metadata", *(["regenerate-thumbnail"] if thumbnails else [])):
-                self._call("POST", "assets/jobs", json={"assetIds": ids, "name": name})
-            found += len(ids)
+            for asset in data["assets"]["items"]:
+                if asset["originalPath"] in portion:
+                    found.setdefault(asset["originalPath"], []).append(asset)
         return found
+
+    def run_job(self, ids: list[str], name: str) -> None:
+        for start in range(0, len(ids), PORTION):
+            self._call("POST", "assets/jobs", json={
+                "assetIds": ids[start:start + PORTION], "name": name,
+            })
+
+    def refresh(self, paths: list[str]) -> int:
+        """Let Immich read the given library files again; returns the matches."""
+        found = self.find(paths)
+        self.run_job([a["id"] for assets in found.values() for a in assets], "refresh-metadata")
+        return len(found)
 
     # ── Übergabe ──────────────────────────────────────────────────────────
     def existing(self, checksums: list[str]) -> dict[str, dict]:
@@ -147,7 +156,7 @@ class LibraryRefresher:
         self._state = {"pending": 0, "updated": 0, "missing": 0, "error": None}
         threading.Thread(target=self._run, name="immich-refresh", daemon=True).start()
 
-    def submit(self, relpaths: list[str], thumbnails: bool = False) -> None:
+    def submit(self, relpaths: list[str]) -> None:
         paths = [p for rel in relpaths if (p := self.immich.library_path(rel))]
         if not paths:
             return
@@ -155,7 +164,7 @@ class LibraryRefresher:
             if not self._state["pending"]:
                 self._state = {"pending": 0, "updated": 0, "missing": 0, "error": None}
             self._state["pending"] += len(paths)
-        self._queue.put((paths, thumbnails))
+        self._queue.put(paths)
 
     def status(self) -> dict:
         with self._lock:
@@ -163,10 +172,10 @@ class LibraryRefresher:
 
     def _run(self) -> None:
         while True:
-            paths, thumbnails = self._queue.get()
+            paths = self._queue.get()
             found, error = 0, None
             try:
-                found = self.immich.refresh(paths, thumbnails)
+                found = self.immich.refresh(paths)
             except Exception as exc:
                 logger.exception("Immich konnte nicht aktualisiert werden")
                 error = str(exc)

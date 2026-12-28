@@ -242,6 +242,14 @@ Links steht der Ordner in dieser App, rechts derselbe Ordner **im Immich-Contain
 muss dem Besitzer der Bibliothek gehören. Fotos, die in Immich hochgeladen wurden, sind eigene
 Kopien und ändern sich dadurch nicht.
 
+**Gedrehte Fotos** bekommen in Immich zusätzlich eine neue Vorschau. Sobald sie fertig ist, sucht Immich die
+Gesichter neu, denn dafür nimmt es die Vorschau. Das läuft im Hintergrund und nach einem Neustart weiter. Den
+Stand zeigt die Seite **Drehung**.
+
+- **Frühere Drehungen nachholen** meldet alle Fotos, die gedreht wurden, bevor Immich eingerichtet war.
+- Gesichter an der alten Stelle entfernt Immich. Ein von Hand vergebener Name kann dabei verloren gehen.
+- Ohne eingerichtetes Immich entfällt das alles, Drehen funktioniert genauso.
+
 ---
 
 ## 10. Anmeldung und Dashboard

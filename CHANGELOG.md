@@ -5,6 +5,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Immich sucht in gedrehten Fotos die Gesichter neu, sobald die neue Vorschau fertig ist. Frühere Drehungen lassen sich nachholen.
 - Drehung: Kopien desselben Fotos erscheinen als ein Vorschlag und lassen sich gemeinsam drehen.
 - Drehvorschläge zeigen beschriftet und farbig, welches Bild das gedrehte ist. Die Statuszeile zählt nur noch offene Vorschläge.
 - Startseite als Übersicht: offene Lücken, Drehvorschläge, Import und letzte Änderungen.
