@@ -31,6 +31,9 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
 
 ## 1. Ordner & Dateien
 
+Die Startseite zeigt, was noch offen ist, und die letzten Änderungen. Läuft ein Scan, eine Drehungsprüfung oder
+ein Import, steht der Fortschritt auf jeder Seite in der Navigation und im Titel des Browser-Tabs.
+
 | Bereich | Inhalt |
 |---|---|
 | Links | Navigation und Ordnerbaum, aufgeklappt bis zum aktuellen Ordner |
@@ -47,6 +50,8 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
   Stecknadel für Fotos ohne Ort. Die Anzahl erscheint beim Zeigen mit der Maus und an den Ordnerkacheln. Gezählt
   werden änderbare Fotos nach dem letzten Scan im Lückenfinder, Änderungen in der App sofort. Ein **?** heißt:
   noch nicht gescannt.
+- **Nächster Ordner mit Lücken** springt zum nächsten Ordner im Baum und beginnt am Ende von vorn. Mit
+  **Ohne Datum** oder **Ohne Ort** als Filter zählt nur diese Lücke. Auch hier gilt der letzte Scan.
 - **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
 - Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
 - Hell oder dunkel richtet sich nach der Einstellung des Geräts.
@@ -161,10 +166,14 @@ Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Ausw
 Über die Navigation **Drehung** (oder direkt `/rotation`) schlägt die App Fotos vor, die vermutlich falsch gedreht sind.
 
 1. Links einen Ordner wählen und **Diesen Ordner prüfen**. Ohne Auswahl prüft **Alle Ordner prüfen** alles.
-2. Jeder Vorschlag zeigt links das Foto wie jetzt und rechts wie vorgeschlagen. Ein Klick wählt ihn aus.
+2. Jeder Vorschlag zeigt links das Foto wie jetzt und rechts, farbig umrandet, das gedrehte. Ein Klick wählt ihn aus.
 3. **Drehen** ändert nur das EXIF-Orientierungs-Tag, verlustfrei und mit Eintrag im Verlauf.
    **Passt so** merkt sich, dass das Foto richtig steht.
 
+- Liegt dasselbe Foto mehrfach vor, erscheint es als ein Vorschlag mit den Fundorten der Kopien. **Kopien
+  mitnehmen** gilt für **Drehen** und **Passt so**. Ohne Haken erscheinen die Kopien danach einzeln. Verglichen
+  werden die Bilddaten, andere Dateinamen und Metadaten stören nicht. Verkleinerte Fassungen zählen nicht als Kopie.
+- Ist eine Kopie schon erledigt, steht das beim Vorschlag dabei.
 - Ein Vorschlag ist eine Schätzung. In einer Stichprobe waren etwa vier von fünf richtig. Unsicher sind Aufnahmen
   von oben, Himmel und Nahaufnahmen. Einzelne falsch gedrehte Fotos findet die Prüfung nicht.
 - Geprüft werden JPEGs in beschreibbaren Ordnern. **Abbrechen** behält das bisher Geprüfte, der nächste Lauf liest

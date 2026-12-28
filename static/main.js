@@ -255,7 +255,10 @@ function renderFlags(names) {
     const gap = gaps.get(name);
     itemByName.get(name).querySelector(".flags").replaceChildren(...Object.entries(GAPS)
       .filter(([key]) => gap[key])
-      .map(([, [, text]]) => el("span", { className: "badge", textContent: text })));
+      .map(([key, [, text]]) => el("span", { className: "badge", title: text },
+        $(`flag-${key}`).content.cloneNode(true), el("b", { textContent: text }))));
+    const missing = Object.entries(GAPS).filter(([key]) => gap[key]).map(([, [, text]]) => text);
+    itemByName.get(name).querySelector(".file-link").title = [name, missing.join(", ")].filter(Boolean).join(": ");
   });
 }
 
@@ -264,7 +267,7 @@ function renderFilters() {
     const key = button.dataset.filter;
     if (!key) return;
     const count = [...gaps.values()].filter((gap) => gap[key]).length;
-    button.textContent = `${GAPS[key][0]} ${count}`;
+    button.querySelector("span").textContent = `${GAPS[key][0]} ${count}`;
     button.disabled = count === 0 && filter !== key;
   });
 }
@@ -334,6 +337,16 @@ async function loadFolderMarks() {
     marks.hidden = !parts.length && !unknown;
     link.title = unknown ? `${label}: noch nicht gescannt` : [label, parts.join(", ")].filter(Boolean).join(": ");
   });
+}
+
+async function openNextFolder(gap) {
+  try {
+    const { folder } = await api(`/api/folders/next?${new URLSearchParams({ subdir, gap })}`);
+    if (folder !== null) window.location.href = `/?${new URLSearchParams({ subdir: folder, ...(gap && { gap }) })}`;
+    else showMessage("Kein weiterer Ordner mit Lücken. Neue Fotos findet ein Scan im Lückenfinder.");
+  } catch (error) {
+    showMessage(error.message, { error: true });
+  }
 }
 
 // Immich liest die geänderten Dateien im Hintergrund neu ein.
@@ -770,6 +783,10 @@ function initForm() {
   });
 }
 
+document.querySelectorAll("[data-next]").forEach((button) => {
+  // Im Editor gilt der gewählte Filter.
+  button.addEventListener("click", () => openNextFolder(button.dataset.next || filter));
+});
 if (items.length) {
   const img = $("photo-preview");
   zoom = createZoom($("zoom"), img, $("zoom-reset"), loadLargeImage);

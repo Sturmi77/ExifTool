@@ -66,6 +66,7 @@ async function start(upload) {
       include_changed: Boolean($("include-changed")?.checked),
     } }));
     setTimeout(poll, 800);
+    watchJobs();
   } catch (error) {
     showError(error.message);
     $("check").disabled = false;

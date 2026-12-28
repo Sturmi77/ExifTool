@@ -53,6 +53,41 @@ function duration(seconds) {
   return `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`;
 }
 
+// Laufende Vorgänge erscheinen auf jeder Seite in der Navigation und im Tab.
+const pageTitle = document.title;
+let jobTimer;
+async function watchJobs() {
+  clearTimeout(jobTimer);
+  let jobs = {};
+  try {
+    jobs = await api("/api/jobs");
+  } catch {
+    // Kurze Ausfälle übergehen.
+  }
+  const percent = (job) => (job.total ? `${Math.floor(100 * job.done / job.total)} %` : "…");
+  document.querySelectorAll(".app-nav [data-job]").forEach((mark) => {
+    const job = jobs[mark.dataset.job];
+    const link = mark.closest("a");
+    const label = link.querySelector("span").textContent;
+    mark.hidden = !job;
+    mark.textContent = job ? percent(job) : "";
+    link.title = !job?.total ? label : `${label}: ${count(job.done)} von ${count(job.total)}` +
+      (job.eta_seconds ? `, noch etwa ${duration(job.eta_seconds)}` : "");
+  });
+  const here = document.querySelector(".app-nav .current [data-job]")?.dataset.job;
+  const shown = jobs[here] || Object.values(jobs)[0];
+  document.title = shown ? pageTitle.replace("ExifTool", `ExifTool ${percent(shown)}`) : pageTitle;
+  jobTimer = setTimeout(watchJobs, Object.keys(jobs).length ? 5000 : 60000);
+}
+watchJobs();
+
+document.querySelectorAll("time[datetime]:not([data-group])").forEach((node) => {
+  const date = new Date(node.getAttribute("datetime"));
+  if (!Number.isNaN(date.getTime())) {
+    node.textContent = date.toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" });
+  }
+});
+
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);

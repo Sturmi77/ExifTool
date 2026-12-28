@@ -8,13 +8,9 @@ function dayLabel(date) {
 }
 
 let lastDay = "";
-document.querySelectorAll("time[datetime]").forEach((node) => {
+document.querySelectorAll("time[data-group]").forEach((node) => {
   const date = new Date(node.getAttribute("datetime"));
   if (Number.isNaN(date.getTime())) return;
-  if (!("group" in node.dataset)) {
-    node.textContent = date.toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" });
-    return;
-  }
   node.textContent = date.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
   const day = dayLabel(date);
   if (day !== lastDay) node.closest("li").before(el("li", { className: "day" }, el("h2", { textContent: day })));

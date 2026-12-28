@@ -1,7 +1,7 @@
 {% set current = "rotation" %}
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% block title %}Drehung prüfen – ExifTool GUI{% endblock %}
+{% block title %}Drehung prüfen{% endblock %}
 {% block scripts %}
   <script src="{{ asset('common.js') }}" defer></script>
   <script src="{{ asset('rotation.js') }}" defer></script>
@@ -49,22 +49,26 @@
     {% if photos %}
       <div class="panel turn-bar">
         <label class="check"><input type="checkbox" id="select-all" /> Alle auf dieser Seite</label>
+        {% if photos | selectattr("copies") | list %}<label class="check" title="Dieselben Fotos in anderen Ordnern oder unter anderem Namen"><input type="checkbox" id="with-copies" checked /> Kopien mitnehmen</label>{% endif %}
         <span id="selected-count" class="muted" role="status"></span>
         <button type="button" id="keep" disabled>Passt so</button>
         <button type="button" id="turn" class="primary" disabled>Drehen</button>
       </div>
-      <p class="hint" id="turn-hint"><span id="total">{{ total }}</span> {{ "Vorschlag" if total == 1 else "Vorschläge" }}. Links steht das Foto wie jetzt, rechts wie vorgeschlagen. „Passt so“ merkt sich, dass ein Foto richtig steht.</p>
+      <p class="hint" id="turn-hint"><span id="total">{{ total }}</span> {{ "Vorschlag" if total == 1 else "Vorschläge" }}. „Passt so“ merkt sich, dass ein Foto richtig steht.</p>
       <ul class="turn-list">
         {% for p in photos %}
-          <li data-file="{{ p.relpath }}">
+          <li data-file="{{ p.relpath }}" data-copies="{{ p.copies | tojson | forceescape }}">
             <label>
               <input type="checkbox" class="file-check" aria-label="{{ p.name }} auswählen" />
               {% set src = "/thumb?size=240&subdir=" ~ (p.subdir | urlencode) ~ "&file=" ~ (p.name | urlencode) %}
-              <img src="{{ src }}" alt="Jetzt" loading="lazy" />
-              <img src="{{ src }}" alt="Vorschlag" loading="lazy" style="rotate: {{ p.turns * 90 }}deg" />
+              <span class="turn-side"><img src="{{ src }}" alt="" loading="lazy" /><b>Jetzt</b></span>
+              <span class="turn-arrow">{{ icon("next") }}</span>
+              <span class="turn-side turn-new"><img src="{{ src }}" alt="" loading="lazy" style="rotate: {{ p.turns * 90 }}deg" /><b>{{ icon("ccw" if p.turns == 3 else "cw") }} Gedreht {{ 180 if p.turns == 2 else 90 }}°</b></span>
             </label>
             <a href="/?subdir={{ p.subdir | urlencode }}&amp;selected={{ p.name | urlencode }}" title="Im Editor öffnen">{{ p.name }}</a>
             <span class="hint">{{ p.folder_label }}</span>
+            {% for label in p.copy_labels %}<span class="hint copy" title="{{ label }}">+ Kopie: {{ label }}</span>{% endfor %}
+            {% for label in p.done_labels %}<span class="hint" title="{{ label }}">{{ label }}</span>{% endfor %}
           </li>
         {% endfor %}
       </ul>

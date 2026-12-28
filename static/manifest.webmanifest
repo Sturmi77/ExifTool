@@ -1,0 +1,14 @@
+{
+  "name": "ExifTool GUI",
+  "short_name": "ExifTool",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1f1ee",
+  "theme_color": "#0b6b66",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

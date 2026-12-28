@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.change_log import ChangeLog
-from src.core.orientation import OrientationCheck, OrientationStore, fingerprint, model_path
+from src.core.orientation import OrientationCheck, OrientationStore, fingerprint, model_path, picture_id
 from src.core.photo_editor import PhotoEditor
 from src.web import main
 
@@ -157,6 +157,8 @@ def test_turn_and_undo(setup, fake_exiftool):
     assert open_files(check) == []
 
     # Ein zweiter Klick darf nicht noch einmal drehen.
+    status = client.get("/api/rotation").json()
+    assert (status["found"], status["open"]) == (len(files), 0)
     again = client.post("/api/rotation/turn", json={"files": files, "folder": ""}).json()
     assert again["changed"] == 0 and len(again["skipped"]) == 3
 
@@ -199,9 +201,9 @@ def test_change_with_the_same_time_and_size_is_noticed():
 ])
 def test_decision_ends_when_the_picture_changes(tmp_path, result, kept):
     store = OrientationStore(tmp_path / "o.sqlite")
-    store.save([("a.jpg", 1, 2, 3, 1, 0.95)])
+    store.save([("a.jpg", 1, 2, 3, 1, 0.95, None)])
     store.set_state(["a.jpg"], "kept")
-    store.save([("a.jpg", *result, 0.95)])
+    store.save([("a.jpg", *result, 0.95, None)])
     assert (store.candidates() == []) is kept
     store.close()
 
@@ -296,6 +298,50 @@ def test_page_lists_suggestions_per_folder(setup):
     page = client.get("/rotation", params={"folder": FOLDER, "page": 99}).text
     assert page.count("data-file=") == 2
     assert "file=1%20a%2Bb.jpg" in page and "Rock%20%26%20Prag%20%231" in page
+
+
+def test_picture_id_ignores_metadata(tmp_path):
+    exif = Image.Exif()
+    exif[0x0112], exif[0x010F] = 6, "Kamera"
+    image = Image.linear_gradient("L")
+    image.save(tmp_path / "a.jpg")
+    image.save(tmp_path / "b.jpg", exif=exif, comment="Notiz")
+    image.rotate(90).save(tmp_path / "c.jpg")
+    (tmp_path / "d.jpg").write_bytes(b"\xff\xd8\xff")
+    first = picture_id(tmp_path / "a.jpg")
+    assert first and first == picture_id(tmp_path / "b.jpg") != picture_id(tmp_path / "c.jpg")
+    assert picture_id(tmp_path / "d.jpg") is None
+
+
+def test_copies_are_one_suggestion(setup):
+    client, check, _, base = setup
+    first, copy = f"{FOLDER}/2.jpg", "dir2/2 Kopie & mehr.jpg"
+    (base / copy).write_bytes((base / first).read_bytes())
+    run(check)
+    assert len(open_files(check)) == 4 and check.store.open_count() == 3
+    [shown] = [p for p in check.store.suggestions() if p["copies"]]
+    assert (shown["relpath"], shown["copies"], shown["done"]) == (first, [copy], [])
+    # Im Ordner der Kopie steht sie vorn.
+    assert copy in [p["relpath"] for p in check.store.suggestions("dir2")]
+    assert "Kopien mitnehmen" in client.get("/rotation").text
+
+    client.post("/api/rotation/turn", json={"files": [first]})
+    [rest] = [p for p in check.store.suggestions() if p["relpath"] == copy]
+    assert rest["copies"] == [] and rest["done"] == [{"relpath": first, "state": "turned"}]
+    page = client.get("/rotation").text
+    assert "Kopie schon gedreht" in page and "Kopien mitnehmen" not in page
+
+
+def test_copies_are_found_in_results_of_older_versions(setup, tmp_path):
+    _, check, _, base = setup
+    run(check)
+    known = check.store.get(f"{FOLDER}/2.jpg")["content"]
+    check.store._write("UPDATE photos SET content=?", [(None,)])
+    os.utime(base / "dir2/3.jpg", (1, 1))  # seither geändert
+    check.find_copies()
+    check._copies.join(timeout=5)
+    assert known and check.store.get(f"{FOLDER}/2.jpg")["content"] == known
+    assert check.store.without_content() == ["dir2/3.jpg"]
 
 
 def test_paths_outside_are_refused(setup):

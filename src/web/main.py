@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
-from src.core.gap_index import GapIndex, default_db_path, folder_ancestors
+from src.core.gap_index import GapIndex, GapQuery, default_db_path, folder_ancestors
 from src.core.gap_scanner import GapScanner
 from src.core.immich import Immich, ImmichError, LibraryRefresher
 from src.core.nightly import DailyTask, parse_time
@@ -95,6 +95,8 @@ daily_scan = DailyTask(_scan_time, _daily) if _scan_time else None
 async def _lifespan(_app: FastAPI):
     if daily_scan:
         daily_scan.start()
+    if orientation:
+        orientation.find_copies()
     if not login.enabled:
         logger.warning("AUTH_PASSWORD_HASH fehlt: Zugriff ohne Anmeldung möglich")
     yield
@@ -281,10 +283,21 @@ def index(
       wanted.add(selected)
     checked_names = [name for name in rel_files if name in wanted]
 
+  start = {}
+  if not subdir and not files:
+    start = {
+      "gaps": gap_index.gap_counts(GapQuery(writable="rw")),
+      "turns": orientation.store.open_count() if orientation else None,
+      "imports": photo_import.store.open_count() if photo_import else None,
+      "batches": change_log.list_batches(5)[0],
+      "folder_label": _folder_label,
+    }
+
   return templates.TemplateResponse(
     request=request,
-    name="index.html",
+    name="home.html" if start else "index.html",
     context={
+      **start,
       "subdir": subdir,
       "subdirs": subdirs,
       "tree": _folder_tree(subdir),
@@ -315,6 +328,32 @@ def folder_gaps(subdir: str = ""):
   paths = [node["path"] for node in _folder_tree(subdir)]
   known = gap_index.open_gaps(paths)
   return {"folders": {path: known.get(path) for path in paths}}
+
+
+@app.get("/api/folders/next")
+def next_folder(subdir: str = "", gap: Literal["", "date", "gps"] = ""):
+  """Naechster Ordner mit offenen Luecken in der Reihenfolge des Baums, am Ende von vorn."""
+  folders = [path for path in gap_index.folders_with_gaps(gap) if path != subdir]
+  here = subdir.split("/")
+  for path in sorted(folders, key=lambda p: (p.split("/") < here, p.split("/"))):
+    try:
+      if resolve_folder(BASE_PHOTOS_DIR, path).is_dir():
+        return {"folder": path}
+    except ValueError:
+      continue  # seit dem Scan gesperrt
+  return {"folder": None}
+
+
+@app.get("/api/jobs")
+def running_jobs():
+  """Laufende Vorgaenge fuer die Navigation, Schluessel wie dort."""
+  jobs = {"gaps": gap_scanner, "rotation": orientation, "import": photo_import}
+  result = {}
+  for key, job in jobs.items():
+    if job and job.is_running():
+      status = job.status()
+      result[key] = {name: status.get(name) for name in ("done", "total", "eta_seconds")}
+  return result
 
 
 @app.get("/browse", response_class=JSONResponse)
@@ -696,13 +735,19 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
   folder = folder.strip("/")
   found = orientation.store.candidates()
   inside = Counter(parent for photo in found for parent in folder_ancestors(photo["relpath"]))
-  photos = [p for p in found if not folder or p["relpath"].startswith(f"{folder}/")]
+  photos = orientation.store.suggestions(folder)
   pages = max(1, -(-len(photos) // ROTATION_PAGE_SIZE))
   page = min(max(1, page), pages)
   shown = photos[(page - 1) * ROTATION_PAGE_SIZE : page * ROTATION_PAGE_SIZE]
   for photo in shown:
     photo["subdir"], _, photo["name"] = photo["relpath"].rpartition("/")
     photo["folder_label"] = _folder_label(photo["subdir"])
+    photo["copy_labels"] = [_copy_label(rel, photo["name"]) for rel in photo["copies"]]
+    photo["done_labels"] = [
+      ("Kopie schon gedreht: " if copy["state"] == "turned" else "Kopie passt so: ")
+      + _copy_label(copy["relpath"], photo["name"])
+      for copy in photo["done"]
+    ]
   tree = [{**node, "count": inside[node["path"]]} for node in _folder_tree(folder)]
   return templates.TemplateResponse(
     request=request,
@@ -722,9 +767,19 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
   )
 
 
+def _copy_label(rel: str, known: str) -> str:
+  """Ordner der Kopie, der Dateiname nur, wenn er anders lautet."""
+  subdir, _, name = rel.rpartition("/")
+  return _folder_label(subdir) if name == known else f"{_folder_label(subdir)} / {name}"
+
+
 def _rotation_status() -> dict:
   status = orientation.status()
-  return {**status, "folder_label": _folder_label(status["folder"]) if status.get("folder") else ""}
+  return {
+    **status,
+    "open": orientation.store.open_count(),  # "found" zaehlt auch die schon erledigten
+    "folder_label": _folder_label(status["folder"]) if status.get("folder") else "",
+  }
 
 
 @app.get("/api/rotation")

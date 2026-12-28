@@ -42,6 +42,7 @@ function showError(text) {
 async function poll() {
   if (polling) return;
   polling = true;
+  watchJobs();
   let job;
   do {
     try {

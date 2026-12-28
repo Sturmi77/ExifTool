@@ -1,6 +1,7 @@
 // Drehung prüfen: Lauf starten und verfolgen, Vorschläge annehmen oder verwerfen.
 const $ = (id) => document.getElementById(id);
 const TURN_PORTION = 10;
+const KEEP_PORTION = 100; // der Server nimmt höchstens 200 Dateien je Anfrage
 const { checked, folder } = $("check-bar").dataset;
 const photos = (n) => (n === 1 ? "1 Foto" : `${count(n)} Fotos`);
 
@@ -9,7 +10,7 @@ let shownFound; // Vorschläge des Laufs beim Laden der Seite
 // ── Prüflauf ───────────────────────────────────────────────────────────────
 function describe(job) {
   const scope = job.folder_label ? ` (nur ${job.folder_label})` : "";
-  const found = job.found === 1 ? "1 Vorschlag" : `${count(job.found)} Vorschläge`;
+  const found = job.open === 1 ? "1 Vorschlag offen" : `${count(job.open)} Vorschläge offen`;
   if (job.running) {
     if (job.phase !== "check") return `Suche Fotos …${scope}`;
     const eta = job.eta_seconds ? `, noch etwa ${duration(job.eta_seconds)}` : "";
@@ -44,6 +45,7 @@ function render(job) {
 }
 
 async function poll() {
+  watchJobs();
   let job;
   do {
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -77,13 +79,15 @@ $("check-cancel").addEventListener("click", async () => {
 // ── Vorschläge ─────────────────────────────────────────────────────────────
 const cards = () => [...document.querySelectorAll(".turn-list li")];
 const box = (card) => card.querySelector(".file-check");
+const filesOf = (card) => [card.dataset.file, ...($("with-copies")?.checked ? JSON.parse(card.dataset.copies) : [])];
 const selected = () => cards().filter((card) => box(card).checked);
 
 function updateSelection() {
   if (!$("turn")) return;
-  const n = selected().length;
+  const chosen = selected();
+  const n = chosen.length;
   $("turn").disabled = $("keep").disabled = !n;
-  $("turn").textContent = n ? `${photos(n)} drehen` : "Drehen";
+  $("turn").textContent = n ? `${photos(chosen.flatMap(filesOf).length)} drehen` : "Drehen";
   $("selected-count").textContent = n ? "" : "Nichts ausgewählt";
   $("select-all").checked = n > 0 && n === cards().length;
   $("select-all").indeterminate = n > 0 && n < cards().length;
@@ -112,18 +116,21 @@ function showMessage(text, { error = false, undo = null } = {}) {
 }
 
 function remove(done) {
+  // Ohne „Kopien mitnehmen“ bleibt der Vorschlag für die Kopien offen.
+  const finished = done.filter((card) => filesOf(card).length > JSON.parse(card.dataset.copies).length);
   done.forEach((card) => card.remove());
-  $("total").textContent = Number($("total").textContent) - done.length;
+  $("total").textContent = Number($("total").textContent) - finished.length;
   updateSelection();
 }
 
 function busy(on) {
-  [$("turn"), $("keep"), $("select-all"), ...cards().map(box)].forEach((node) => { node.disabled = on; });
+  [$("turn"), $("keep"), $("select-all"), $("with-copies"), ...cards().map(box)].forEach((node) => { if (node) node.disabled = on; });
   if (!on) updateSelection();
 }
 
 // Ist die Seite abgearbeitet, bleibt die Meldung mit „Rückgängig machen“ stehen.
 function offerMore() {
+  api("/api/rotation").then(render).catch(() => {}); // offene Vorschläge neu zählen
   if (cards().length) return;
   const rest = Number($("total").textContent);
   const link = el("a", { className: "button", href: window.location.href, textContent: rest ? "Weitere Vorschläge zeigen" : "Zur Übersicht" });
@@ -134,21 +141,24 @@ function offerMore() {
 
 async function turn() {
   const chosen = selected();
+  const all = chosen.flatMap(filesOf);
+  // Liegt eine Kopie woanders, gehört die Änderung nicht nur zu diesem Ordner.
+  const scope = all.every((file) => file.startsWith(`${folder}/`)) ? folder : "";
   let batch = null;
   let turned = 0;
   const problems = [];
   busy(true);
   try {
-    for (let i = 0; i < chosen.length; i += TURN_PORTION) {
-      const portion = chosen.slice(i, i + TURN_PORTION);
-      const files = portion.map((card) => card.dataset.file);
-      const result = await api("/api/rotation/turn", { body: { files, folder, batch } });
+    for (let i = 0; i < all.length; i += TURN_PORTION) {
+      const files = all.slice(i, i + TURN_PORTION);
+      const result = await api("/api/rotation/turn", { body: { files, folder: scope, batch } });
       batch = result.batch;
       turned += result.changed;
       problems.push(...result.skipped.map((s) => `${s.file.split("/").pop()}: ${s.reason}`));
       if (result.error) problems.push(result.error);
-      remove(portion);
-      $("turn").textContent = `${turned} von ${chosen.length} gedreht …`;
+      const open = new Set(all.slice(i + TURN_PORTION));
+      remove(chosen.filter((card) => card.isConnected && !filesOf(card).some((file) => open.has(file))));
+      $("turn").textContent = `${turned} von ${all.length} gedreht …`;
     }
   } catch (error) {
     problems.push(error.message);
@@ -162,15 +172,21 @@ async function turn() {
   offerMore();
 }
 
+async function saveKeep(files, on) {
+  for (let i = 0; i < files.length; i += KEEP_PORTION) {
+    await api("/api/rotation/keep", { body: { files: files.slice(i, i + KEEP_PORTION), keep: on } });
+  }
+}
+
 async function keep() {
   const chosen = selected();
-  const files = chosen.map((card) => card.dataset.file);
+  const files = chosen.flatMap(filesOf);
   busy(true);
   try {
-    await api("/api/rotation/keep", { body: { files } });
+    await saveKeep(files, true);
     remove(chosen);
     showMessage(`${photos(files.length)} als richtig gemerkt.`, {
-      undo: () => api("/api/rotation/keep", { body: { files, keep: false } }),
+      undo: () => saveKeep(files, false),
     });
   } catch (error) {
     showMessage(error.message, { error: true });
@@ -185,6 +201,7 @@ if ($("turn")) {
     cards().forEach((card) => { box(card).checked = event.target.checked; });
     updateSelection();
   });
+  $("with-copies")?.addEventListener("change", updateSelection);
   $("turn").addEventListener("click", turn);
   $("keep").addEventListener("click", keep);
   updateSelection();
