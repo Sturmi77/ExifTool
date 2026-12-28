@@ -23,7 +23,8 @@ COPY requirements-web.txt .
 RUN pip install --no-cache-dir -r requirements-web.txt
 
 # Modell für die Drehungsprüfung (MIT-Lizenz, DuarteBarbosa/deep-image-orientation-detection)
-ADD --chmod=644 --checksum=sha256:cffe911c1dff47fbfbbd90110aaab9c07134645c460d35b3ae8832079bea91ba \
+# 755, weil die Rechte auch für den dabei angelegten Ordner gelten
+ADD --chmod=755 --checksum=sha256:cffe911c1dff47fbfbbd90110aaab9c07134645c460d35b3ae8832079bea91ba \
     https://huggingface.co/DuarteBarbosa/deep-image-orientation-detection/resolve/9bc7687b9fd5152e220084ca23e13e7fa1daec38/orientation_model_v2_0.9882.onnx \
     models/orientation.onnx
 

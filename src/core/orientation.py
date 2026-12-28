@@ -27,7 +27,7 @@ LOADERS = 3
 def model_path() -> Path | None:
     """The model file, or None if this installation cannot check photos."""
     path = Path(os.environ.get("ORIENTATION_MODEL") or "models/orientation.onnx")
-    return path if path.is_file() and find_spec("onnxruntime") else None
+    return path if os.access(path, os.R_OK) and find_spec("onnxruntime") else None
 
 
 class Detector:
