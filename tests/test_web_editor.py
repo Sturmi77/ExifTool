@@ -367,3 +367,11 @@ def test_writes_are_reported_to_immich(client, monkeypatch):
     client.post(f"/api/undo/{batch}")
     rel = f"dir1/{FOLDER}/{FILE}"
     assert calls == [([rel], False), ([rel], False)]
+
+
+@pytest.mark.parametrize("path", ["/", "/?subdir=dir1", "/history"])
+def test_browser_tab_names_the_tool(client, path):
+    page = client.get(path)
+    assert "<title>ExifTool – " in page.text
+    for link in re.findall(r'<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"', page.text):
+        assert client.get(link).status_code == 200

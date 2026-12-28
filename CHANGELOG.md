@@ -5,6 +5,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ## [Unreleased]
 
 ### Added
+- Eigenes Icon im Browser-Tab und auf dem Startbildschirm, jeder Seitentitel beginnt mit „ExifTool“.
 - Drehung prüfen (`/rotation`): findet vermutlich falsch gedrehte Fotos und zeigt sie mit Vorschlag. Drehen verlustfrei und rückgängig, „Passt so“ wird gemerkt. Läuft ganz auf dem eigenen Server.
 - Lückenfinder: einzelne Ordner scannen, außerdem alles neu einlesen, auch unveränderte Fotos.
 - Editor markiert Fotos ohne Datum oder Ort und zeigt auf Wunsch nur diese.

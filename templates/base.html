@@ -5,7 +5,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
-  <title>{% block title %}ExifTool GUI{% endblock %}</title>
+  <title>ExifTool – {% block title %}{% endblock %}</title>
+  <link rel="icon" href="{{ asset('icon.svg') }}" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="{{ asset('icon-512.png') }}" />
+  <link rel="manifest" href="{{ asset('manifest.webmanifest') }}" />
   {% block styles %}{% endblock %}
   <link rel="stylesheet" href="{{ asset('main.css') }}" />
   {% block scripts %}{% endblock %}
@@ -13,7 +16,7 @@
 <body {% block body_attrs %}{% endblock %}>
   <div class="app">
     <aside class="side">
-      <p class="brand">ExifTool GUI</p>
+      <p class="brand"><img src="{{ asset('icon.svg') }}" alt="" width="26" height="26" /><span>ExifTool GUI</span></p>
       <nav class="app-nav" aria-label="Bereiche">
         {% for href, key, label in nav_items() %}
           <a href="{{ href }}" title="{{ label }}" {% if key == current %}class="current" aria-current="page"{% endif %}>{{ icon(key) }}<span>{{ label }}</span></a>

@@ -94,7 +94,7 @@ def test_gaps_html_nav_and_filters(tmp_path, monkeypatch):
 
         page = client.get("/gaps", params={"view": "files"})
         assert page.status_code == 200
-        assert "EXIF-Lückenfinder" in page.text
+        assert "<title>ExifTool – Lückenfinder" in page.text
         assert "dir1/a.jpg" in page.text
         assert "Im Editor" in page.text
         assert 'href="/?subdir=dir1&amp;selected=a.jpg"' in page.text or \
