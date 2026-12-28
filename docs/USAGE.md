@@ -43,6 +43,10 @@ Siehe [README.md → Lokale Entwicklung (Web)](../README.md#lokale-entwicklung-w
   Fotos werden abgewählt. Nach dem Schreiben verschwinden erledigte Fotos aus der gefilterten Ansicht.
 - Für die Markierungen braucht es keinen Scan. Noch nicht gescannte Fotos werden beim Öffnen gelesen,
   das dauert bei großen Ordnern etwas. Scheitert das bei einzelnen, liest **Erneut versuchen** nur diese nach.
+- Im Ordnerbaum steht ein Kalender, wo in einem Ordner oder darunter noch Fotos ohne Datum liegen, und eine
+  Stecknadel für Fotos ohne Ort. Die Anzahl erscheint beim Zeigen mit der Maus und an den Ordnerkacheln. Gezählt
+  werden änderbare Fotos nach dem letzten Scan im Lückenfinder, Änderungen in der App sofort. Ein **?** heißt:
+  noch nicht gescannt.
 - **Liste / Raster** wechselt zwischen Dateinamen und Miniaturen.
 - Tastatur: Pfeiltasten blättern, die Leertaste wählt das angezeigte Foto aus oder ab.
 - Hell oder dunkel richtet sich nach der Einstellung des Geräts.

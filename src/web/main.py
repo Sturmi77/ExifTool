@@ -305,6 +305,18 @@ def _path_error(exc: ValueError) -> JSONResponse:
   return JSONResponse({"error": str(exc)}, status_code=status)
 
 
+@app.get("/api/folders")
+def folder_gaps(subdir: str = ""):
+  """Offene Luecken je Ordner der Seitenleiste, Stand letzter Scan; null = nie gescannt."""
+  try:
+    resolve_folder(BASE_PHOTOS_DIR, subdir)
+  except ValueError as exc:
+    return _path_error(exc)
+  paths = [node["path"] for node in _folder_tree(subdir)]
+  known = gap_index.open_gaps(paths)
+  return {"folders": {path: known.get(path) for path in paths}}
+
+
 @app.get("/browse", response_class=JSONResponse)
 def browse(subdir: str = ""):
   base = BASE_PHOTOS_DIR
