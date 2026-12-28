@@ -155,6 +155,15 @@ def test_zero_date_counts_as_missing(tmp_path, log, fake_exiftool):
     assert plan_one(fake_exiftool, log, path, Change("set", SET_NEW.date, keep_date=True)).changed
 
 
+def test_keep_gps_replaces_position_zero(tmp_path, log, fake_exiftool):
+    path = tmp_path / "null.jpg"
+    path.write_bytes(b"x")
+    fake_exiftool.data[str(path)] = {"GPS:GPSLatitude": 0.0, "GPS:GPSLongitude": 0.0}
+    change = Change(gps=(48.0, 16.0), keep_gps=True)
+    [item] = PhotoEditor(fake_exiftool, log).plan([path], change)
+    assert (item.old_gps, item.new_gps) == (None, (48.0, 16.0))
+
+
 def test_keep_gps_and_identical_values_are_not_written(tmp_path, log, fake_exiftool):
     base, (path,) = photos(tmp_path, "a.jpg")
     fake_exiftool.data[str(path)] = {"GPS:GPSLatitude": 48.0, "GPS:GPSLongitude": 16.0}

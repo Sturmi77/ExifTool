@@ -37,6 +37,19 @@ def test_walk_images_skips_hidden(tmp_path):
     assert found == {"a.jpg"}
 
 
+def test_empty_date_and_zero_position_are_gaps():
+    def read(**meta):
+        return row_from_meta("a.jpg", 1.0, 1, True, meta)
+
+    empty = read(DateTimeOriginal="0000:00:00 00:00:00", GPSLatitude=0, GPSLongitude=0)
+    assert (empty.has_date, empty.datetime) == (False, None)
+    assert (empty.has_gps, empty.lat, empty.lon) == (False, None, None)
+    # Ein gültiges CreateDate zählt, auch wenn DateTimeOriginal leer ist.
+    row = read(DateTimeOriginal="0000:00:00 00:00:00", CreateDate="2008:05:01 10:00:00.50+02:00",
+               GPSLatitude=0, GPSLongitude=9.4)
+    assert (row.datetime, row.has_gps) == ("2008:05:01 10:00:00", True)
+
+
 def test_row_from_meta_gap_flags():
     row = row_from_meta(
         "dir1/a.jpg",

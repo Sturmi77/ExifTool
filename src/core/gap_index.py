@@ -190,7 +190,16 @@ class GapIndex:
         if "folder" not in columns:
             self._conn.execute("ALTER TABLE jobs ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
             self._conn.execute("ALTER TABLE jobs ADD COLUMN full INTEGER NOT NULL DEFAULT 0")
+        # Frühere Versionen zählten leere Werte als vorhanden. mtime -1: Der nächste
+        # Scan liest das Foto neu, CreateDate könnte ein gültiges Datum enthalten.
+        fixed = self._conn.execute(
+            "UPDATE files SET has_date=0, datetime=NULL, mtime=-1 WHERE datetime LIKE '0000%'"
+        ).rowcount + self._conn.execute(
+            "UPDATE files SET has_gps=0, lat=NULL, lon=NULL WHERE lat=0 AND lon=0"
+        ).rowcount
         self._conn.commit()
+        if fixed:
+            self.rebuild_folders({}, partial=True)
 
     def known_fingerprints(self) -> dict[str, tuple[float, int, int]]:
         """relpath -> (mtime, size, writable)."""

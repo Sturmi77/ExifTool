@@ -11,7 +11,7 @@ from typing import Callable, Optional
 from src.core.exiftool import SCAN_TAGS, ExifToolWrapper
 from src.core.gap_index import FileRow, GapIndex, root_of, utc_now
 from src.core.paths import resolve_folder, walk_photos
-from src.core.utils import IMAGE_EXTS
+from src.core.utils import IMAGE_EXTS, format_exif_date, position, taken_at
 from src.core.writable import is_writable_dir
 
 logger = logging.getLogger(__name__)
@@ -22,15 +22,6 @@ READ_CACHE_SIZE = 50_000
 
 class ScanInProgress(RuntimeError):
     """Raised when a scan is already running."""
-
-
-def _to_float(value) -> Optional[float]:
-    if value is None or value == "":
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def _to_str(value) -> Optional[str]:
@@ -46,24 +37,21 @@ def row_from_meta(
     writable: bool,
     meta: dict,
 ) -> FileRow:
-    dto = _to_str(meta.get("DateTimeOriginal"))
-    created = _to_str(meta.get("CreateDate"))
+    date = taken_at(meta)
+    gps = position(meta)
     return FileRow(
         relpath=relpath,
         root=root_of(relpath),
         mtime=mtime,
         size=size,
         has_exif=bool(meta.get("ExifByteOrder")),
-        has_date=bool(dto or created),
-        has_gps=(
-            meta.get("GPSLatitude") not in (None, "")
-            and meta.get("GPSLongitude") not in (None, "")
-        ),
+        has_date=date is not None,
+        has_gps=gps is not None,
         has_make=bool(meta.get("Make")),
-        datetime=dto or created,
+        datetime=format_exif_date(date) if date else None,
         file_mtime=mtime,
-        lat=_to_float(meta.get("GPSLatitude")),
-        lon=_to_float(meta.get("GPSLongitude")),
+        lat=gps[0] if gps else None,
+        lon=gps[1] if gps else None,
         mime=_to_str(meta.get("MIMEType")),
         writable=writable,
         scanned_at=utc_now(),
