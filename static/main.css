@@ -1219,6 +1219,77 @@ button.over:disabled {
   grid-column: 1 / -1;
 }
 
+/* ── Drehung prüfen ────────────────────────────────────────────────────────── */
+.turn-bar {
+  position: sticky;
+  z-index: 5;
+  top: -0.95rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.turn-bar > * + * {
+  margin-top: 0;
+}
+
+.turn-bar .muted {
+  margin-right: auto;
+}
+
+.turn-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.turn-list label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--sink);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.turn-list label:has(:checked) {
+  outline: 3px solid var(--accent);
+}
+
+.turn-list img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.turn-list .file-check {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 10px;
+  width: 24px;
+  height: 24px;
+}
+
+.turn-list a,
+.turn-list .hint {
+  display: block;
+  overflow: hidden;
+  padding: 0.2rem 0.15rem 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-list a {
+  color: var(--ink);
+}
+
 .pager {
   display: flex;
   gap: 1rem;
@@ -1314,7 +1385,7 @@ button.over:disabled {
     gap: 2px;
     min-height: 52px;
     padding: 0;
-    font-size: 0.72rem;
+    font-size: 0.66rem;
   }
 
   .app-nav span {
@@ -1407,6 +1478,18 @@ button.over:disabled {
 
   .change-list dl div {
     grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+
+  .turn-bar .check {
+    flex-basis: 100%;
+  }
+
+  .turn-bar .muted {
+    display: none;
+  }
+
+  .turn-bar button {
+    flex: 1;
   }
 
   .insp-foot {

@@ -100,11 +100,12 @@ class PhotoEditor:
         self._lock = threading.Lock()
 
     def _change(self, base: Path, files: list[Path], action: str, tags: list[str], write,
-                batch_id: int | None = None):
+                batch_id: int | None = None, folder: str | None = None):
         base = base.resolve()
         rels = {str(path): path.relative_to(base).as_posix() for path in files}
         before = self.exiftool.read_groups(list(rels), tags)
-        folder = files[0].parent.relative_to(base).as_posix()
+        if folder is None:
+            folder = files[0].parent.relative_to(base).as_posix()
         batch_id = self.log.begin(
             action,
             "" if folder == "." else folder,
@@ -225,6 +226,29 @@ class PhotoEditor:
         action = "Links gedreht" if direction == "ccw" else "Rechts gedreht"
         with self._lock:
             return self._change(base, [file], action, ["Orientation"], write)
+
+    def turn(
+        self, base: Path, turns: dict[Path, int], folder: str, batch_id: int | None = None
+    ) -> ChangeResult:
+        """Turn several photos below *folder* by quarter turns clockwise (lossless)."""
+
+        def write(before: dict[str, dict]) -> None:
+            errors = []
+            for file, count in turns.items():
+                value = before[str(file)].get("IFD0:Orientation", 1)
+                for _ in range(count):
+                    value = CLOCKWISE.get(value, CLOCKWISE[1])
+                try:
+                    self.exiftool.write_values(str(file), {"IFD0:Orientation": value})
+                except Exception as exc:
+                    errors.append(str(exc))
+            if errors:
+                raise RuntimeError("\n".join(errors))
+
+        with self._lock:
+            return self._change(
+                base, list(turns), "Nach Vorschlag gedreht", ["Orientation"], write, batch_id, folder
+            )
 
     def undo(
         self, base: Path, batch_id: int, after_entry: int = 0, limit: int | None = None

@@ -3,20 +3,12 @@ const $ = (id) => document.getElementById(id);
 const scanButtons = [...document.querySelectorAll("[data-scan], #scan-full")];
 let polling = false;
 
-function duration(seconds) {
-  const minutes = Math.max(1, Math.round(seconds / 60));
-  if (minutes < 60) return `${minutes} Min.`;
-  return `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`;
-}
-
 function when(iso) {
   const date = new Date(iso);
   const time = date.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
   const today = date.toDateString() === new Date().toDateString();
   return `${today ? "heute" : `am ${date.toLocaleDateString("de-AT")}`} um ${time} Uhr`;
 }
-
-const count = (n) => Number(n || 0).toLocaleString("de-DE");
 
 function describe(job) {
   if (!job.id) return "Noch kein Scan";

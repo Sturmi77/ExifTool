@@ -37,3 +37,6 @@ tests/_tmp/
 exiftool-13.52_64/
 jExifToolGUI-*/
 jExifToolGUI*.zip
+
+# Modell der Drehungsprüfung (lädt das Dockerfile)
+models/

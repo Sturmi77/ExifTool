@@ -1,0 +1,90 @@
+{% set current = "rotation" %}
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Drehung prüfen – ExifTool GUI{% endblock %}
+{% block scripts %}
+  <script src="{{ asset('common.js') }}" defer></script>
+  <script src="{{ asset('rotation.js') }}" defer></script>
+{% endblock %}
+
+{% macro href(path, page=1) %}/rotation?folder={{ path | urlencode }}{% if page > 1 %}&amp;page={{ page }}{% endif %}{% endmacro %}
+
+{% block side %}
+  <nav class="tree" aria-label="Ordner">
+    <h2>Ordner</h2>
+    {% for node in tree %}
+      <a href="{{ href(node.path) }}" style="--depth: {{ node.depth }}" title="{{ node.label }}"
+        {% if node.path == folder %}class="current" aria-current="true"{% endif %}>{{ icon("folder") }}<span>{{ node.label }}</span>{% if node.count %}<small>{{ node.count }}</small>{% endif %}</a>
+    {% endfor %}
+  </nav>
+{% endblock %}
+
+{% block main %}
+  <main class="page">
+    <header class="scan-bar" id="check-bar" data-job="{{ job | tojson | forceescape }}" data-checked="{{ checked }}" data-folder="{{ folder }}">
+      <div class="bar-title">
+        {% if folder %}
+          <nav class="breadcrumb" aria-label="Pfad">
+            {% for crumb in breadcrumb[:-1] %}<a href="{{ href(crumb.path) }}">{{ crumb.label }}</a><span class="sep">/</span>{% endfor %}
+          </nav>
+        {% endif %}
+        <h1>Drehung prüfen{% if folder %}: {{ breadcrumb[-1].label }}{% endif %}</h1>
+        <p id="check-label" class="hint" role="status"></p>
+      </div>
+      <button type="button" id="check-show" hidden>Neue Vorschläge zeigen</button>
+      <button type="button" id="check-cancel" hidden>Abbrechen</button>
+      <button type="button" id="check-start" {% if not photos %}class="primary"{% endif %}>{{ "Diesen Ordner prüfen" if folder else "Alle Ordner prüfen" }}</button>
+      <progress id="check-progress" hidden></progress>
+    </header>
+    <p id="check-error" class="message message-error" role="alert" hidden></p>
+
+    {% if subfolders %}
+      <ul class="dir-list with-files">
+        {% for node in subfolders %}
+          <li><a href="{{ href(node.path) }}">{{ icon("folder") }}<span>{{ node.label }}{% if node.count %} ({{ node.count }}){% endif %}</span></a></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    {% if photos %}
+      <div class="panel turn-bar">
+        <label class="check"><input type="checkbox" id="select-all" /> Alle auf dieser Seite</label>
+        <span id="selected-count" class="muted" role="status"></span>
+        <button type="button" id="keep" disabled>Passt so</button>
+        <button type="button" id="turn" class="primary" disabled>Drehen</button>
+      </div>
+      <p class="hint" id="turn-hint"><span id="total">{{ total }}</span> {{ "Vorschlag" if total == 1 else "Vorschläge" }}. Links steht das Foto wie jetzt, rechts wie vorgeschlagen. „Passt so“ merkt sich, dass ein Foto richtig steht.</p>
+      <ul class="turn-list">
+        {% for p in photos %}
+          <li data-file="{{ p.relpath }}">
+            <label>
+              <input type="checkbox" class="file-check" aria-label="{{ p.name }} auswählen" />
+              {% set src = "/thumb?size=240&subdir=" ~ (p.subdir | urlencode) ~ "&file=" ~ (p.name | urlencode) %}
+              <img src="{{ src }}" alt="Jetzt" loading="lazy" />
+              <img src="{{ src }}" alt="Vorschlag" loading="lazy" style="rotate: {{ p.turns * 90 }}deg" />
+            </label>
+            <a href="/?subdir={{ p.subdir | urlencode }}&amp;selected={{ p.name | urlencode }}" title="Im Editor öffnen">{{ p.name }}</a>
+            <span class="hint">{{ p.folder_label }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if pages > 1 %}
+        <p class="pager">
+          {% if page > 1 %}<a href="{{ href(folder, page - 1) }}">Zurück</a>{% endif %}
+          Seite {{ page }} / {{ pages }}
+          {% if page < pages %}<a href="{{ href(folder, page + 1) }}">Weiter</a>{% endif %}
+        </p>
+      {% endif %}
+    {% else %}
+      <section class="panel">
+        {% if checked %}
+          <p>Keine offenen Vorschläge{% if folder %} in diesem Ordner{% endif %}.</p>
+        {% endif %}
+        <p>Die Prüfung sieht sich jedes JPEG an und schlägt vor, welche Fotos vermutlich falsch gedreht sind. Gedreht wird erst, wenn du es bestätigst. Die Fotos verlassen den Server nicht.</p>
+        <p class="hint">Bei vielen Fotos dauert der erste Lauf Stunden. Du kannst jederzeit abbrechen, der nächste Lauf macht dort weiter.</p>
+      </section>
+    {% endif %}
+  </main>
+{% endblock %}
+
+{% block after %}<div id="message" class="message toast" role="status" hidden></div>{% endblock %}

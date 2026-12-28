@@ -152,7 +152,28 @@ Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Ausw
 
 ---
 
-## 7. Desktop-GUI (Legacy)
+## 7. Drehung prüfen
+
+Über die Navigation **Drehung** (oder direkt `/rotation`) schlägt die App Fotos vor, die vermutlich falsch gedreht sind.
+
+1. Links einen Ordner wählen und **Diesen Ordner prüfen**. Ohne Auswahl prüft **Alle Ordner prüfen** alles.
+2. Jeder Vorschlag zeigt links das Foto wie jetzt und rechts wie vorgeschlagen. Ein Klick wählt ihn aus.
+3. **Drehen** ändert nur das EXIF-Orientierungs-Tag, verlustfrei und mit Eintrag im Verlauf.
+   **Passt so** merkt sich, dass das Foto richtig steht.
+
+- Ein Vorschlag ist eine Schätzung. In einer Stichprobe waren etwa vier von fünf richtig. Unsicher sind Aufnahmen
+  von oben, Himmel und Nahaufnahmen. Einzelne falsch gedrehte Fotos findet die Prüfung nicht.
+- Geprüft werden JPEGs in beschreibbaren Ordnern. **Abbrechen** behält das bisher Geprüfte, der nächste Lauf liest
+  nur neue und geänderte Fotos.
+- Mit `SCAN_TIME` prüft die App täglich neue Fotos in allen Ordnern, die schon einmal geprüft wurden.
+- Die Erkennung läuft auf dem eigenen Server mit der Hälfte der Prozessorkerne. Das Modell
+  [deep-image-orientation-detection](https://huggingface.co/DuarteBarbosa/deep-image-orientation-detection)
+  (MIT-Lizenz) steckt im Docker-Image. Ohne Docker: Datei als `models/orientation.onnx` ablegen oder den
+  Pfad in `ORIENTATION_MODEL` angeben. Fehlt sie, erscheint der Bereich nicht.
+
+---
+
+## 8. Desktop-GUI (Legacy)
 
 Die ursprüngliche Tkinter-GUI wird weiter unterstützt, ist aber nicht mehr
 Standard. Für die Bedienung siehe die frühere Dokumentation oder ältere Tags.
@@ -173,7 +194,7 @@ Läuft gerade ein Scan, entfällt der Termin.
 
 ---
 
-## 7. Immich
+## 9. Immich
 
 Alle Funktionen sind optional und brauchen `IMMICH_URL` und `IMMICH_API_KEY`. Lege dafür in
 Immich einen eigenen API-Key mit den Rechten `asset.read`, `asset.upload` und `job.create` an.
@@ -210,7 +231,7 @@ Kopien und ändern sich dadurch nicht.
 
 ---
 
-## 8. Anmeldung und Dashboard
+## 10. Anmeldung und Dashboard
 
 Ohne `AUTH_PASSWORD_HASH` ist die App für jeden erreichbar, der den Port erreicht. Den Wert erzeugt:
 

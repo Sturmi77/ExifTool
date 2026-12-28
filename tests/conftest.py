@@ -6,6 +6,9 @@ _test_root = Path(__file__).resolve().parent / "_tmp"
 os.environ.setdefault("EXIFTOOL_CONFIG_DIR", str(_test_root / "config"))
 os.environ.setdefault("PHOTOS_DIR", str(_test_root / "photos"))
 
+# Tests ersetzen das Modell; nur test_real_model_loads_and_answers braucht es.
+os.environ["ORIENTATION_MODEL"] = str(_test_root / "kein-modell.onnx")
+
 import pytest  # noqa: E402
 
 from src.core.exiftool import ExifToolWrapper  # noqa: E402

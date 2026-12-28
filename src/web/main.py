@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import Iterable, List, Literal, Optional
 
 from fastapi import Body, FastAPI, Request, Query
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -11,10 +12,11 @@ from pydantic import BaseModel, Field
 
 from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
-from src.core.gap_index import GapIndex, default_db_path
+from src.core.gap_index import GapIndex, default_db_path, folder_ancestors
 from src.core.gap_scanner import GapScanner
 from src.core.immich import Immich, ImmichError, LibraryRefresher
 from src.core.nightly import DailyTask, parse_time
+from src.core.orientation import Detector, OrientationCheck, OrientationStore, model_path
 from src.core.paths import PathBlocked, is_blocked, resolve_file, resolve_folder, visible_subdirs
 from src.core.photo_editor import ROTATABLE, Change, PhotoEditor
 from src.core.photo_import import PhotoImport
@@ -28,6 +30,7 @@ import io
 import logging
 import os
 import tempfile
+import threading
 
 from PIL import Image, ImageOps
 
@@ -68,8 +71,24 @@ photo_import = PhotoImport.from_env(
     default_db_path("import.sqlite"), immich, scan_exiftool, BASE_PHOTOS_DIR
 )
 
+# Ohne Modell (z. B. lokale Entwicklung) fehlt der Bereich Drehung.
+_model = model_path()
+orientation = OrientationCheck(
+    OrientationStore(default_db_path("orientation.sqlite")),
+    lambda: Detector(_model),
+    BASE_PHOTOS_DIR,
+    lambda folder: is_writable_dir(folder),
+) if _model else None
+
+
+def _daily() -> None:
+    if orientation:
+        orientation.start_again()
+    gap_scanner.start()
+
+
 _scan_time = parse_time(os.environ.get("SCAN_TIME", ""))
-daily_scan = DailyTask(_scan_time, gap_scanner.start) if _scan_time else None
+daily_scan = DailyTask(_scan_time, _daily) if _scan_time else None
 
 
 @asynccontextmanager
@@ -84,6 +103,8 @@ async def _lifespan(_app: FastAPI):
     gap_scanner.cancel()
     if photo_import:
         photo_import.close()
+    if orientation:
+        orientation.close()
     if immich:
         immich.close()
     gap_index.close()
@@ -102,6 +123,7 @@ def _nav_items() -> list[tuple[str, str, str]]:
         ("/", "editor", "Editor"),
         *([("/import", "import", "Import")] if photo_import else []),
         ("/gaps", "gaps", "Lückenfinder"),
+        *([("/rotation", "rotation", "Drehung")] if orientation else []),
         ("/history", "history", "Verlauf"),
     ]
 
@@ -146,6 +168,20 @@ def _after_write(paths: list[Path], rotated: bool = False) -> None:
   _refresh_index(paths)
   if library:
     library.submit([_rel(path) for path in paths], thumbnails=rotated)
+
+
+def _checked(paths: Iterable[Path]) -> list[Path]:
+  """Fotos, die seit der Drehungspruefung unveraendert sind; vor dem Schreiben fragen."""
+  return [
+    path for path in paths
+    if orientation and path.is_file() and orientation.store.matches(_rel(path), path.stat())
+  ]
+
+
+def _still_valid(checked: list[Path]) -> None:
+  """Unser Schreiben laesst das Bild gleich: Das Ergebnis der Pruefung gilt weiter."""
+  if orientation:
+    orientation.store.touch({_rel(path): path.stat() for path in checked if path.exists()})
 
 
 def _rel(path: Path) -> str:
@@ -373,6 +409,8 @@ def rotate(
   if result.error:
     return JSONResponse({"error": result.error}, status_code=500)
 
+  if orientation:
+    orientation.store.forget([_rel(path)])
   _after_write([path], rotated=True)
   return {"ok": True, "batch": result.batch_id}
 
@@ -484,6 +522,7 @@ def apply_change(body: ChangeRequest):
   """Werte schreiben; batch haengt weitere Portionen an dieselbe Aenderung an."""
   try:
     change, files = body.to_change(), body.resolve_files()
+    checked = _checked(files)
     result = editor.apply(BASE_PHOTOS_DIR, files, change, body.batch)
   except ValueError as exc:
     return _path_error(exc)
@@ -491,6 +530,7 @@ def apply_change(body: ChangeRequest):
     logger.exception("Metadaten konnten nicht geschrieben werden")
     return JSONResponse({"error": str(exc)}, status_code=500)
   if result.changed:
+    _still_valid(checked)
     _after_write(files)
   return {
     "batch": result.batch_id,
@@ -502,13 +542,19 @@ def apply_change(body: ChangeRequest):
 
 @app.post("/api/undo/{batch_id}")
 def undo_change(batch_id: int, after: int = 0):
+  batch = change_log.get_batch(batch_id) or {"entries": [], "tags": []}
+  todo = [e["relpath"] for e in batch["entries"] if not e["undone_at"] and e["id"] > after]
+  checked = _checked(BASE_PHOTOS_DIR / rel for rel in todo[:UNDO_PORTION])
   try:
     result = editor.undo(BASE_PHOTOS_DIR, batch_id, after, UNDO_PORTION)
   except LookupError as exc:
     return JSONResponse({"error": str(exc)}, status_code=404)
   if result.restored:
-    # Das Protokoll kann auch Drehungen enthalten.
-    _after_write(result.restored, rotated=True)
+    rotated = "Orientation" in batch["tags"]
+    if rotated and orientation:
+      orientation.store.reopen(map(_rel, result.restored))
+    _still_valid(checked)
+    _after_write(result.restored, rotated=rotated)
   return {
     "restored": len(result.restored),
     "skipped": [{"name": name, "reason": reason} for name, reason in result.skipped],
@@ -607,6 +653,153 @@ def cancel_import():
     return IMPORT_OFF
   photo_import.cancel()
   return photo_import.status()
+
+
+ROTATION_OFF = JSONResponse({"error": "Die Drehungsprüfung ist nicht eingerichtet."}, status_code=404)
+ROTATION_PAGE_SIZE = 60
+# Zwei gleiche Anfragen zugleich dürfen ein Foto nicht doppelt drehen.
+_turn_lock = threading.Lock()
+
+
+class RotationFolder(BaseModel):
+  folder: str = ""
+
+
+class RotationFiles(RotationFolder):
+  files: List[str] = Field(min_length=1, max_length=MAX_FILES)
+
+
+class RotationTurn(RotationFiles):
+  batch: Optional[int] = None
+
+
+class RotationKeep(RotationFiles):
+  keep: bool = True
+
+
+@app.get("/rotation", response_class=HTMLResponse)
+def rotation_page(request: Request, folder: str = "", page: int = 1):
+  if orientation is None:
+    return ROTATION_OFF
+  folder = folder.strip("/")
+  found = orientation.store.candidates()
+  inside = Counter(parent for photo in found for parent in folder_ancestors(photo["relpath"]))
+  photos = [p for p in found if not folder or p["relpath"].startswith(f"{folder}/")]
+  pages = max(1, -(-len(photos) // ROTATION_PAGE_SIZE))
+  page = min(max(1, page), pages)
+  shown = photos[(page - 1) * ROTATION_PAGE_SIZE : page * ROTATION_PAGE_SIZE]
+  for photo in shown:
+    photo["subdir"], _, photo["name"] = photo["relpath"].rpartition("/")
+    photo["folder_label"] = _folder_label(photo["subdir"])
+  tree = [{**node, "count": inside[node["path"]]} for node in _folder_tree(folder)]
+  return templates.TemplateResponse(
+    request=request,
+    name="rotation.html",
+    context={
+      "folder": folder,
+      "breadcrumb": _breadcrumb(folder),
+      "tree": tree,
+      "subfolders": [n for n in tree if n["path"].rpartition("/")[0] == folder],
+      "photos": shown,
+      "total": len(photos),
+      "checked": orientation.store.checked(),
+      "page": page,
+      "pages": pages,
+      "job": _rotation_status(),
+    },
+  )
+
+
+def _rotation_status() -> dict:
+  status = orientation.status()
+  return {**status, "folder_label": _folder_label(status["folder"]) if status.get("folder") else ""}
+
+
+@app.get("/api/rotation")
+def rotation_status():
+  return _rotation_status() if orientation else ROTATION_OFF
+
+
+@app.post("/api/rotation/check")
+def start_rotation_check(body: RotationFolder):
+  if orientation is None:
+    return ROTATION_OFF
+  try:
+    if not orientation.start(body.folder):
+      return JSONResponse({"error": "Es läuft bereits eine Prüfung."}, status_code=409)
+  except ValueError as exc:
+    return _path_error(exc)
+  return _rotation_status()
+
+
+@app.post("/api/rotation/cancel")
+def cancel_rotation_check():
+  if orientation is None:
+    return ROTATION_OFF
+  orientation.cancel()
+  return _rotation_status()
+
+
+@app.post("/api/rotation/keep")
+def keep_rotation(body: RotationKeep):
+  """Die Fotos stehen richtig und werden nicht mehr vorgeschlagen."""
+  if orientation is None:
+    return ROTATION_OFF
+  orientation.store.set_state(body.files, "kept" if body.keep else "")
+  return {"ok": True}
+
+
+@app.post("/api/rotation/turn")
+def turn_photos(body: RotationTurn):
+  """Vorschlaege umsetzen; batch haengt weitere Portionen an dieselbe Aenderung an."""
+  if orientation is None:
+    return ROTATION_OFF
+  with _turn_lock:
+    return _turn_suggested(body)
+
+
+def _turn_suggested(body: RotationTurn):
+  turns: dict[Path, int] = {}
+  skipped = []
+  try:
+    resolve_folder(BASE_PHOTOS_DIR, body.folder)
+    for rel in dict.fromkeys(body.files):
+      photo = orientation.store.get(rel)
+      parent, _, name = rel.rpartition("/")
+      path = resolve_file(resolve_folder(BASE_PHOTOS_DIR, parent), name)
+      if path is None:
+        skipped.append({"file": rel, "reason": "nicht mehr vorhanden"})
+      elif not photo or not photo["turns"] or photo["state"]:
+        skipped.append({"file": rel, "reason": "schon erledigt"})
+      elif not _checked([path]):
+        skipped.append({"file": rel, "reason": "seit der Prüfung geändert"})
+      elif not is_writable_dir(path.parent):
+        skipped.append({"file": rel, "reason": "Ordner ist nur lesbar"})
+      else:
+        turns[path] = photo["turns"]
+  except ValueError as exc:
+    return _path_error(exc)
+  if not turns:
+    return {"batch": body.batch, "changed": 0, "skipped": skipped, "error": None}
+  try:
+    result = editor.turn(BASE_PHOTOS_DIR, turns, body.folder, body.batch)
+  except Exception as exc:
+    logger.exception("Fotos konnten nicht gedreht werden")
+    return JSONResponse({"error": str(exc)}, status_code=500)
+  rels = [_rel(path) for path in turns]
+  if result.error:
+    # Unklar, welche Fotos gedreht sind: Die nächste Prüfung sieht sie neu an.
+    orientation.store.forget(rels)
+  else:
+    orientation.store.set_state(rels, "turned")
+    _still_valid(list(turns))
+  _after_write(list(turns), rotated=True)
+  return {
+    "batch": result.batch_id,
+    "changed": result.changed,
+    "skipped": skipped,
+    "error": result.error,
+  }
 
 
 @app.get("/api/summary")
