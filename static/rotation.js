@@ -1,6 +1,7 @@
 // Drehung prüfen: Lauf starten und verfolgen, Vorschläge annehmen oder verwerfen.
 const $ = (id) => document.getElementById(id);
 const TURN_PORTION = 10;
+const KEEP_PORTION = 100; // der Server nimmt höchstens 200 Dateien je Anfrage
 const { checked, folder } = $("check-bar").dataset;
 const photos = (n) => (n === 1 ? "1 Foto" : `${count(n)} Fotos`);
 
@@ -115,8 +116,10 @@ function showMessage(text, { error = false, undo = null } = {}) {
 }
 
 function remove(done) {
+  // Ohne „Kopien mitnehmen“ bleibt der Vorschlag für die Kopien offen.
+  const finished = done.filter((card) => filesOf(card).length > JSON.parse(card.dataset.copies).length);
   done.forEach((card) => card.remove());
-  $("total").textContent = Number($("total").textContent) - done.length;
+  $("total").textContent = Number($("total").textContent) - finished.length;
   updateSelection();
 }
 
@@ -146,15 +149,15 @@ async function turn() {
   const problems = [];
   busy(true);
   try {
-    for (let i = 0; i < chosen.length; i += TURN_PORTION) {
-      const portion = chosen.slice(i, i + TURN_PORTION);
-      const files = portion.flatMap(filesOf);
+    for (let i = 0; i < all.length; i += TURN_PORTION) {
+      const files = all.slice(i, i + TURN_PORTION);
       const result = await api("/api/rotation/turn", { body: { files, folder: scope, batch } });
       batch = result.batch;
       turned += result.changed;
       problems.push(...result.skipped.map((s) => `${s.file.split("/").pop()}: ${s.reason}`));
       if (result.error) problems.push(result.error);
-      remove(portion);
+      const open = new Set(all.slice(i + TURN_PORTION));
+      remove(chosen.filter((card) => card.isConnected && !filesOf(card).some((file) => open.has(file))));
       $("turn").textContent = `${turned} von ${all.length} gedreht …`;
     }
   } catch (error) {
@@ -169,15 +172,21 @@ async function turn() {
   offerMore();
 }
 
+async function saveKeep(files, on) {
+  for (let i = 0; i < files.length; i += KEEP_PORTION) {
+    await api("/api/rotation/keep", { body: { files: files.slice(i, i + KEEP_PORTION), keep: on } });
+  }
+}
+
 async function keep() {
   const chosen = selected();
   const files = chosen.flatMap(filesOf);
   busy(true);
   try {
-    await api("/api/rotation/keep", { body: { files } });
+    await saveKeep(files, true);
     remove(chosen);
     showMessage(`${photos(files.length)} als richtig gemerkt.`, {
-      undo: () => api("/api/rotation/keep", { body: { files, keep: false } }),
+      undo: () => saveKeep(files, false),
     });
   } catch (error) {
     showMessage(error.message, { error: true });
