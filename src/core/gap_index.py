@@ -473,6 +473,30 @@ class GapIndex:
             ).fetchone()
         return row["seconds"] if row else None
 
+    def open_gaps(self, folders: Iterable[str]) -> dict[str, dict[str, int]]:
+        """Writable photos without date or place, per folder including subfolders.
+
+        Folders no scan has seen are left out.
+        """
+        result = {}
+        with self._lock:
+            for folder in folders:
+                if not self._conn.execute(
+                    "SELECT 1 FROM folders WHERE relpath=?", (folder,)
+                ).fetchone():
+                    continue
+                # Bereich statt LIKE, damit der Primärschlüssel genutzt wird ("0" folgt auf "/").
+                row = self._conn.execute(
+                    """
+                    SELECT COALESCE(SUM(has_date = 0), 0) AS date,
+                        COALESCE(SUM(has_gps = 0), 0) AS gps
+                    FROM files WHERE relpath > ? || '/' AND relpath < ? || '0' AND writable = 1
+                    """,
+                    (folder, folder),
+                ).fetchone()
+                result[folder] = {"date": row["date"], "gps": row["gps"]}
+        return result
+
     def gap_counts(self, query: GapQuery) -> dict:
         """Photos and gaps in scope; the gap filter itself is ignored."""
         scope = replace(

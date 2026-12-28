@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 ### Added
 - Lückenfinder: einzelne Ordner scannen, außerdem alles neu einlesen, auch unveränderte Fotos.
 - Editor markiert Fotos ohne Datum oder Ort und zeigt auf Wunsch nur diese.
+- Ordnerbaum im Editor zeigt, in welchen Unterordnern noch Fotos ohne Datum oder Ort liegen.
 - Großansicht des angezeigten Fotos.
 - Koordinaten lassen sich in die Ortssuche eingeben, Lieblingsorte mit einem Klick wählen.
 - Import-Ansicht (`/import`): Import-Ordner prüfen, Lücken im Editor schließen und neue Dateien an Immich übergeben.

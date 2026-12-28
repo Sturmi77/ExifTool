@@ -47,6 +47,7 @@ function showMessage(text, { error = false, batch = null } = {}) {
       }
       refreshPhotos();
       loadGaps();
+      loadFolderMarks();
     });
     box.append(button);
   }
@@ -303,6 +304,35 @@ function initFilters() {
   $("filter-retry").addEventListener("click", () => {
     $("filter-retry").hidden = true;
     loadGaps(items.map((item) => item.dataset.name).filter((name) => gaps.get(name).failed));
+  });
+}
+
+// ── Ordner mit offenen Lücken ──────────────────────────────────────────────
+async function loadFolderMarks() {
+  let folders;
+  try {
+    ({ folders } = await api(`/api/folders?${new URLSearchParams({ subdir })}`));
+  } catch {
+    return; // nur ein Hinweis, die Ordner bleiben benutzbar
+  }
+  const scanned = Object.values(folders).some(Boolean);
+  $("marks-note").hidden = scanned;
+  document.querySelectorAll(".marks").forEach((marks) => {
+    const gap = folders[marks.dataset.folder];
+    const link = marks.closest("a");
+    const label = link.querySelector("span").textContent;
+    const parts = Object.entries(GAPS)
+      .filter(([key]) => gap?.[key])
+      .map(([key, [text]]) => `${gap[key].toLocaleString("de-DE")} ${text.replace("Ohne", "ohne")}`);
+    marks.querySelectorAll("[data-gap]").forEach((mark) => {
+      const count = gap?.[mark.dataset.gap] || 0;
+      mark.hidden = !count;
+      mark.querySelector("b").textContent = count.toLocaleString("de-DE");
+    });
+    const unknown = scanned && !gap;
+    marks.classList.toggle("unknown", unknown);
+    marks.hidden = !parts.length && !unknown;
+    link.title = unknown ? `${label}: noch nicht gescannt` : [label, parts.join(", ")].filter(Boolean).join(": ");
   });
 }
 
@@ -570,6 +600,7 @@ async function write(change, names) {
   openSheet(false);
   refreshPhotos();
   loadGaps(names);
+  loadFolderMarks();
   showNameDate();
 }
 
@@ -769,3 +800,4 @@ if (items.length) {
   filter = document.body.dataset.gap;
   loadGaps();
 }
+loadFolderMarks();

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from src.core.change_log import ChangeLog
-from src.core.gap_index import GapIndex
+from src.core.gap_index import FileRow, GapIndex
 from src.core.gap_scanner import GapScanner, row_from_meta
 from src.core.photo_editor import PhotoEditor
 from src.core.places import Places
@@ -54,6 +54,32 @@ def test_every_link_works_with_special_characters(client):
     file_link = next(h for h in links(page) if "selected=a%2Bb" in h)
     assert f'data-selected="{html.escape(FILE)}"' in client.get(file_link).text
     assert "onclick" not in page.text
+
+
+def test_folders_show_where_photos_need_work(client, tmp_path, monkeypatch):
+    index = GapIndex(tmp_path / "gaps.sqlite")
+    monkeypatch.setattr(main, "gap_index", index)
+    base = main.BASE_PHOTOS_DIR
+    (base / "dir1/Fertig").mkdir()
+    (base / "dir1/Neu").mkdir()
+
+    def row(relpath, has_date, has_gps, writable=1):
+        return FileRow(relpath, "dir1", 1, 1, True, bool(has_date), bool(has_gps), True,
+                       None, 1, None, None, None, bool(writable), "")
+
+    index.upsert_files([
+        row(f"dir1/{FOLDER}/a.jpg", 0, 0), row(f"dir1/{FOLDER}/tief/b.jpg", 1, 0),
+        row(f"dir1/{FOLDER}/nur-lesen/c.jpg", 0, 0, writable=0),
+        row(f"dir1/{FOLDER}0/d.jpg", 0, 0), row("dir1/Fertig/e.jpg", 1, 1),
+    ])
+    index.rebuild_folders({})
+    folders = client.get("/api/folders", params={"subdir": "dir1"}).json()["folders"]
+    index.close()
+    assert folders["dir1"] == {"date": 2, "gps": 3}
+    assert folders[f"dir1/{FOLDER}"] == {"date": 1, "gps": 2}
+    assert folders["dir1/Fertig"] == {"date": 0, "gps": 0}
+    assert folders["dir1/Neu"] is None
+    assert client.get("/api/folders", params={"subdir": "../x"}).status_code == 400
 
 
 def test_sidebar_opens_the_path_to_the_current_folder(client):

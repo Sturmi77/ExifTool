@@ -292,6 +292,44 @@ progress {
   white-space: nowrap;
 }
 
+.marks {
+  display: flex;
+  flex: none;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.marks i {
+  color: var(--warn);
+}
+
+.marks[hidden],
+.marks [hidden],
+.tree .marks b {
+  display: none;
+}
+
+.marks i {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-style: normal;
+}
+
+.marks .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.tree .hint {
+  padding: 0.5rem 0.65rem 0;
+}
+
+.marks.unknown::after {
+  content: "?";
+  color: var(--soft);
+}
+
 /* ── Editor: Fotos ─────────────────────────────────────────────────────────── */
 .editor {
   display: grid;

@@ -15,13 +15,16 @@
 {% endblock %}
 {% block body_attrs %}data-subdir="{{ subdir }}" data-writable="{{ 1 if folder_writable else 0 }}" data-selected="{{ selected }}" data-gap="{{ gap }}" data-immich="{{ 1 if immich else 0 }}"{% endblock %}
 
+{% macro marks(path) %}<small class="marks" data-folder="{{ path }}" hidden><i data-gap="date">{{ icon("date") }}<b></b></i><i data-gap="gps">{{ icon("place") }}<b></b></i></small>{% endmacro %}
+
 {% block side %}
   <nav class="tree" aria-label="Ordner">
     <h2>Ordner</h2>
     {% for node in tree %}
       <a href="/?subdir={{ node.path | urlencode }}" style="--depth: {{ node.depth }}" title="{{ node.label }}"
-        {% if node.path == subdir %}class="current" aria-current="true"{% endif %}>{{ icon("folder") }}<span>{{ node.label }}</span></a>
+        {% if node.path == subdir %}class="current" aria-current="true"{% endif %}>{{ icon("folder") }}<span>{{ node.label }}</span>{{ marks(node.path) }}</a>
     {% endfor %}
+    <p id="marks-note" class="hint" hidden>Wo Datum oder Ort fehlt, steht hier nach einem Scan im Lückenfinder.</p>
   </nav>
 {% endblock %}
 
@@ -55,7 +58,7 @@
       {% if subdirs %}
         <ul class="dir-list {% if files %}with-files{% endif %}">
           {% for name, label in subdirs %}
-            <li><a href="/?subdir={{ (subdir + '/' + name if subdir else name) | urlencode }}">{{ icon("folder") }}<span>{{ label }}</span></a></li>
+            <li><a href="/?subdir={{ (subdir + '/' + name if subdir else name) | urlencode }}">{{ icon("folder") }}<span>{{ label }}</span>{{ marks(subdir + '/' + name if subdir else name) }}</a></li>
           {% endfor %}
         </ul>
       {% endif %}
