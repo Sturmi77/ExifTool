@@ -170,6 +170,10 @@ Scan (Lesen) ist erlaubt, Schreiben nicht. Im Editor sind Apply, Drehen und Ausw
 3. **Drehen** ändert nur das EXIF-Orientierungs-Tag, verlustfrei und mit Eintrag im Verlauf.
    **Passt so** merkt sich, dass das Foto richtig steht.
 
+- Liegt dasselbe Foto mehrfach vor, erscheint es als ein Vorschlag mit den Fundorten der Kopien. **Kopien
+  mitnehmen** gilt für **Drehen** und **Passt so**. Ohne Haken erscheinen die Kopien danach einzeln. Verglichen
+  werden die Bilddaten, andere Dateinamen und Metadaten stören nicht. Verkleinerte Fassungen zählen nicht als Kopie.
+- Ist eine Kopie schon erledigt, steht das beim Vorschlag dabei.
 - Ein Vorschlag ist eine Schätzung. In einer Stichprobe waren etwa vier von fünf richtig. Unsicher sind Aufnahmen
   von oben, Himmel und Nahaufnahmen. Einzelne falsch gedrehte Fotos findet die Prüfung nicht.
 - Geprüft werden JPEGs in beschreibbaren Ordnern. **Abbrechen** behält das bisher Geprüfte, der nächste Lauf liest

@@ -1,6 +1,7 @@
 """Find photos that are probably shown sideways or upside down."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import sqlite3
@@ -33,6 +34,29 @@ def model_path() -> Path | None:
 def fingerprint(stat: os.stat_result) -> tuple[int, int, int]:
     """ctime also reveals a turn that keeps the modification time and size."""
     return stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns
+
+
+def picture_id(path: Path) -> str | None:
+    """Same value for copies of a JPEG, whatever their metadata says."""
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        if file.read(2) != b"\xff\xd8":
+            return None
+        while True:
+            marker = file.read(2)
+            while marker == b"\xff\xff":  # Füllbytes
+                marker = b"\xff" + file.read(1)
+            size = int.from_bytes(file.read(2), "big")
+            if len(marker) < 2 or marker[0] != 0xFF or size < 2:
+                return None
+            if marker[1] == 0xDA:  # ab hier nur noch Bilddaten
+                break
+            segment = file.read(size - 2)
+            if not (0xE0 <= marker[1] <= 0xEF or marker[1] == 0xFE):  # Metadaten, Kommentar
+                digest.update(marker + segment)
+        while chunk := file.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 class Detector:
@@ -113,6 +137,9 @@ class OrientationStore:
             CREATE TABLE IF NOT EXISTS folders (relpath TEXT PRIMARY KEY);
             """
         )
+        # content: picture_id der Vorschläge, um Kopien zu erkennen
+        if "content" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(photos)")}:
+            self._conn.execute("ALTER TABLE photos ADD COLUMN content TEXT")
         self._conn.commit()
 
     def close(self) -> None:
@@ -144,16 +171,17 @@ class OrientationStore:
             photo["mtime"], photo["size"], photo["ctime"]
         )
 
-    def save(self, rows: Iterable[tuple[str, int, int, int, int, float]]) -> None:
+    def save(self, rows: Iterable[tuple[str, int, int, int, int, float, str | None]]) -> None:
         """Store results; a decision stays as long as the picture seems the same."""
         self._write(
             """
-            INSERT INTO photos (relpath, mtime, size, ctime, turns, score) VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO photos (relpath, mtime, size, ctime, turns, score, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(relpath) DO UPDATE SET
                 state=CASE WHEN mtime=excluded.mtime AND size=excluded.size
                     AND turns=excluded.turns THEN state ELSE '' END,
                 mtime=excluded.mtime, size=excluded.size, ctime=excluded.ctime,
-                turns=excluded.turns, score=excluded.score
+                turns=excluded.turns, score=excluded.score, content=excluded.content
             """,
             rows,
         )
@@ -184,10 +212,53 @@ class OrientationStore:
             (MIN_SCORE,),
         )]
 
+    def suggestions(self, folder: str = "") -> list[dict]:
+        """Open suggestions below *folder*; copies that need the same turn are one suggestion.
+
+        copies: the other open files, done: copies that were already decided.
+        """
+        found = self.candidates()
+        groups: dict[tuple, list[str]] = {}
+        for photo in found:
+            if photo["content"]:
+                groups.setdefault((photo["content"], photo["turns"]), []).append(photo["relpath"])
+        done: dict[str, list[dict]] = {}
+        for row in self._read(
+            "SELECT relpath, state, content FROM photos"
+            " WHERE state<>'' AND content IS NOT NULL ORDER BY relpath"
+        ):
+            done.setdefault(row["content"], []).append({"relpath": row["relpath"], "state": row["state"]})
+        result, covered = [], set()
+        for photo in found:
+            rel = photo["relpath"]
+            if rel in covered or (folder and not rel.startswith(f"{folder}/")):
+                continue
+            group = groups.get((photo["content"], photo["turns"]), [rel])
+            covered.update(group)
+            photo["copies"] = [other for other in group if other != rel]
+            photo["done"] = done.get(photo["content"], [])
+            result.append(photo)
+        return result
+
     def open_count(self) -> int:
+        """Number of open suggestions, copies count once."""
         return self._read(
-            "SELECT COUNT(*) FROM photos WHERE state='' AND turns>0 AND score>=?", (MIN_SCORE,)
+            "SELECT COUNT(DISTINCT COALESCE(content || ':' || turns, relpath)) FROM photos"
+            " WHERE state='' AND turns>0 AND score>=?", (MIN_SCORE,)
         )[0][0]
+
+    def without_content(self) -> list[str]:
+        """Suggestions, open or decided, from before copies were recognised."""
+        return [row["relpath"] for row in self._read(
+            "SELECT relpath FROM photos WHERE content IS NULL AND turns>0 AND score>=?", (MIN_SCORE,)
+        )]
+
+    def set_content(self, relpath: str, stat: os.stat_result, content: str) -> None:
+        """Only while the entry still describes the file that was read."""
+        self._write(
+            "UPDATE photos SET content=? WHERE relpath=? AND mtime=? AND size=? AND ctime=?",
+            [(content, relpath, *fingerprint(stat))],
+        )
 
     def checked(self) -> int:
         return self._read("SELECT COUNT(*) FROM photos")[0][0]
@@ -222,6 +293,8 @@ class OrientationCheck:
         self._lock = threading.Lock()
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
+        self._closing = threading.Event()
+        self._copies: threading.Thread | None = None
         self._state: dict = {"phase": ""}
 
     def is_running(self) -> bool:
@@ -267,8 +340,29 @@ class OrientationCheck:
     def cancel(self) -> None:
         self._cancel.set()
 
+    def find_copies(self) -> None:
+        """Read the suggestions of earlier versions once more, in the background."""
+        self._copies = threading.Thread(target=self._find_copies, name="copies", daemon=True)
+        self._copies.start()
+
+    def _find_copies(self) -> None:
+        for rel in self.store.without_content():
+            if self._closing.is_set():
+                return
+            try:
+                path = resolve_folder(self.base, rel)
+                stat = path.stat()
+                content = picture_id(path)
+            except (OSError, ValueError):
+                continue  # gesperrt oder gerade nicht erreichbar
+            if content:
+                self.store.set_content(rel, stat, content)
+
     def close(self) -> None:
         self.cancel()
+        self._closing.set()
+        if self._copies is not None:
+            self._copies.join(timeout=10)
         if self._thread is not None:
             self._thread.join(timeout=10)
         self.store.close()
@@ -350,12 +444,14 @@ class OrientationCheck:
     def _save(self, rows: list[tuple]) -> None:
         fresh = []
         for rel, path, stat, turns, score in rows:
+            suggested = turns > 0 and score >= MIN_SCORE
             try:
+                content = picture_id(path) if suggested else None
                 now = path.stat()
             except OSError:
                 continue
             if fingerprint(now) != fingerprint(stat):
                 continue
-            fresh.append((rel, *fingerprint(stat), turns, score))
-            self._state["found"] += turns > 0 and score >= MIN_SCORE
+            fresh.append((rel, *fingerprint(stat), turns, score, content))
+            self._state["found"] += suggested
         self.store.save(fresh)

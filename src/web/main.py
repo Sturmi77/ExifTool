@@ -95,6 +95,8 @@ daily_scan = DailyTask(_scan_time, _daily) if _scan_time else None
 async def _lifespan(_app: FastAPI):
     if daily_scan:
         daily_scan.start()
+    if orientation:
+        orientation.find_copies()
     if not login.enabled:
         logger.warning("AUTH_PASSWORD_HASH fehlt: Zugriff ohne Anmeldung möglich")
     yield
@@ -733,13 +735,19 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
   folder = folder.strip("/")
   found = orientation.store.candidates()
   inside = Counter(parent for photo in found for parent in folder_ancestors(photo["relpath"]))
-  photos = [p for p in found if not folder or p["relpath"].startswith(f"{folder}/")]
+  photos = orientation.store.suggestions(folder)
   pages = max(1, -(-len(photos) // ROTATION_PAGE_SIZE))
   page = min(max(1, page), pages)
   shown = photos[(page - 1) * ROTATION_PAGE_SIZE : page * ROTATION_PAGE_SIZE]
   for photo in shown:
     photo["subdir"], _, photo["name"] = photo["relpath"].rpartition("/")
     photo["folder_label"] = _folder_label(photo["subdir"])
+    photo["copy_labels"] = [_copy_label(rel, photo["name"]) for rel in photo["copies"]]
+    photo["done_labels"] = [
+      ("Kopie schon gedreht: " if copy["state"] == "turned" else "Kopie passt so: ")
+      + _copy_label(copy["relpath"], photo["name"])
+      for copy in photo["done"]
+    ]
   tree = [{**node, "count": inside[node["path"]]} for node in _folder_tree(folder)]
   return templates.TemplateResponse(
     request=request,
@@ -757,6 +765,12 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
       "job": _rotation_status(),
     },
   )
+
+
+def _copy_label(rel: str, known: str) -> str:
+  """Ordner der Kopie, der Dateiname nur, wenn er anders lautet."""
+  subdir, _, name = rel.rpartition("/")
+  return _folder_label(subdir) if name == known else f"{_folder_label(subdir)} / {name}"
 
 
 def _rotation_status() -> dict:

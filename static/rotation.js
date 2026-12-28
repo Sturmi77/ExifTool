@@ -78,13 +78,15 @@ $("check-cancel").addEventListener("click", async () => {
 // ── Vorschläge ─────────────────────────────────────────────────────────────
 const cards = () => [...document.querySelectorAll(".turn-list li")];
 const box = (card) => card.querySelector(".file-check");
+const filesOf = (card) => [card.dataset.file, ...($("with-copies")?.checked ? JSON.parse(card.dataset.copies) : [])];
 const selected = () => cards().filter((card) => box(card).checked);
 
 function updateSelection() {
   if (!$("turn")) return;
-  const n = selected().length;
+  const chosen = selected();
+  const n = chosen.length;
   $("turn").disabled = $("keep").disabled = !n;
-  $("turn").textContent = n ? `${photos(n)} drehen` : "Drehen";
+  $("turn").textContent = n ? `${photos(chosen.flatMap(filesOf).length)} drehen` : "Drehen";
   $("selected-count").textContent = n ? "" : "Nichts ausgewählt";
   $("select-all").checked = n > 0 && n === cards().length;
   $("select-all").indeterminate = n > 0 && n < cards().length;
@@ -119,7 +121,7 @@ function remove(done) {
 }
 
 function busy(on) {
-  [$("turn"), $("keep"), $("select-all"), ...cards().map(box)].forEach((node) => { node.disabled = on; });
+  [$("turn"), $("keep"), $("select-all"), $("with-copies"), ...cards().map(box)].forEach((node) => { if (node) node.disabled = on; });
   if (!on) updateSelection();
 }
 
@@ -136,6 +138,9 @@ function offerMore() {
 
 async function turn() {
   const chosen = selected();
+  const all = chosen.flatMap(filesOf);
+  // Liegt eine Kopie woanders, gehört die Änderung nicht nur zu diesem Ordner.
+  const scope = all.every((file) => file.startsWith(`${folder}/`)) ? folder : "";
   let batch = null;
   let turned = 0;
   const problems = [];
@@ -143,14 +148,14 @@ async function turn() {
   try {
     for (let i = 0; i < chosen.length; i += TURN_PORTION) {
       const portion = chosen.slice(i, i + TURN_PORTION);
-      const files = portion.map((card) => card.dataset.file);
-      const result = await api("/api/rotation/turn", { body: { files, folder, batch } });
+      const files = portion.flatMap(filesOf);
+      const result = await api("/api/rotation/turn", { body: { files, folder: scope, batch } });
       batch = result.batch;
       turned += result.changed;
       problems.push(...result.skipped.map((s) => `${s.file.split("/").pop()}: ${s.reason}`));
       if (result.error) problems.push(result.error);
       remove(portion);
-      $("turn").textContent = `${turned} von ${chosen.length} gedreht …`;
+      $("turn").textContent = `${turned} von ${all.length} gedreht …`;
     }
   } catch (error) {
     problems.push(error.message);
@@ -166,7 +171,7 @@ async function turn() {
 
 async function keep() {
   const chosen = selected();
-  const files = chosen.map((card) => card.dataset.file);
+  const files = chosen.flatMap(filesOf);
   busy(true);
   try {
     await api("/api/rotation/keep", { body: { files } });
@@ -187,6 +192,7 @@ if ($("turn")) {
     cards().forEach((card) => { box(card).checked = event.target.checked; });
     updateSelection();
   });
+  $("with-copies")?.addEventListener("change", updateSelection);
   $("turn").addEventListener("click", turn);
   $("keep").addEventListener("click", keep);
   updateSelection();
