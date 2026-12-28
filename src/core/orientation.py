@@ -184,6 +184,11 @@ class OrientationStore:
             (MIN_SCORE,),
         )]
 
+    def open_count(self) -> int:
+        return self._read(
+            "SELECT COUNT(*) FROM photos WHERE state='' AND turns>0 AND score>=?", (MIN_SCORE,)
+        )[0][0]
+
     def checked(self) -> int:
         return self._read("SELECT COUNT(*) FROM photos")[0][0]
 

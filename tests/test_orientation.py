@@ -157,6 +157,8 @@ def test_turn_and_undo(setup, fake_exiftool):
     assert open_files(check) == []
 
     # Ein zweiter Klick darf nicht noch einmal drehen.
+    status = client.get("/api/rotation").json()
+    assert (status["found"], status["open"]) == (len(files), 0)
     again = client.post("/api/rotation/turn", json={"files": files, "folder": ""}).json()
     assert again["changed"] == 0 and len(again["skipped"]) == 3
 

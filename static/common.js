@@ -65,7 +65,7 @@ async function watchJobs() {
     // Kurze Ausfälle übergehen.
   }
   const percent = (job) => (job.total ? `${Math.floor(100 * job.done / job.total)} %` : "…");
-  document.querySelectorAll("[data-job]").forEach((mark) => {
+  document.querySelectorAll(".app-nav [data-job]").forEach((mark) => {
     const job = jobs[mark.dataset.job];
     const link = mark.closest("a");
     const label = link.querySelector("span").textContent;

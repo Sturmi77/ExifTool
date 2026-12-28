@@ -9,7 +9,7 @@ let shownFound; // Vorschläge des Laufs beim Laden der Seite
 // ── Prüflauf ───────────────────────────────────────────────────────────────
 function describe(job) {
   const scope = job.folder_label ? ` (nur ${job.folder_label})` : "";
-  const found = job.found === 1 ? "1 Vorschlag" : `${count(job.found)} Vorschläge`;
+  const found = job.open === 1 ? "1 Vorschlag offen" : `${count(job.open)} Vorschläge offen`;
   if (job.running) {
     if (job.phase !== "check") return `Suche Fotos …${scope}`;
     const eta = job.eta_seconds ? `, noch etwa ${duration(job.eta_seconds)}` : "";
@@ -125,6 +125,7 @@ function busy(on) {
 
 // Ist die Seite abgearbeitet, bleibt die Meldung mit „Rückgängig machen“ stehen.
 function offerMore() {
+  api("/api/rotation").then(render).catch(() => {}); // offene Vorschläge neu zählen
   if (cards().length) return;
   const rest = Number($("total").textContent);
   const link = el("a", { className: "button", href: window.location.href, textContent: rest ? "Weitere Vorschläge zeigen" : "Zur Übersicht" });

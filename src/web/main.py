@@ -285,7 +285,7 @@ def index(
   if not subdir and not files:
     start = {
       "gaps": gap_index.gap_counts(GapQuery(writable="rw")),
-      "turns": len(orientation.store.candidates()) if orientation else None,
+      "turns": orientation.store.open_count() if orientation else None,
       "imports": photo_import.store.open_count() if photo_import else None,
       "batches": change_log.list_batches(5)[0],
       "folder_label": _folder_label,
@@ -761,7 +761,11 @@ def rotation_page(request: Request, folder: str = "", page: int = 1):
 
 def _rotation_status() -> dict:
   status = orientation.status()
-  return {**status, "folder_label": _folder_label(status["folder"]) if status.get("folder") else ""}
+  return {
+    **status,
+    "open": orientation.store.open_count(),  # "found" zaehlt auch die schon erledigten
+    "folder_label": _folder_label(status["folder"]) if status.get("folder") else "",
+  }
 
 
 @app.get("/api/rotation")
