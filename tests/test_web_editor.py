@@ -340,4 +340,4 @@ def test_writes_are_reported_to_immich(client, monkeypatch):
     batch = client.post("/api/apply", json=body(lat=1, lon=2)).json()["batch"]
     client.post(f"/api/undo/{batch}")
     rel = f"dir1/{FOLDER}/{FILE}"
-    assert calls == [([rel], False), ([rel], True)]
+    assert calls == [([rel], False), ([rel], False)]

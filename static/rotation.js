@@ -1,0 +1,195 @@
+// Drehung prüfen: Lauf starten und verfolgen, Vorschläge annehmen oder verwerfen.
+const $ = (id) => document.getElementById(id);
+const TURN_PORTION = 10;
+const { checked, folder } = $("check-bar").dataset;
+const photos = (n) => (n === 1 ? "1 Foto" : `${count(n)} Fotos`);
+
+let shownFound; // Vorschläge des Laufs beim Laden der Seite
+
+// ── Prüflauf ───────────────────────────────────────────────────────────────
+function describe(job) {
+  const scope = job.folder_label ? ` (nur ${job.folder_label})` : "";
+  const found = job.found === 1 ? "1 Vorschlag" : `${count(job.found)} Vorschläge`;
+  if (job.running) {
+    if (job.phase !== "check") return `Suche Fotos …${scope}`;
+    const eta = job.eta_seconds ? `, noch etwa ${duration(job.eta_seconds)}` : "";
+    return `${count(job.done)} von ${count(job.total)} geprüft${eta}, ${found}${scope}`;
+  }
+  if (job.phase === "done") {
+    const failed = job.failed ? `, ${photos(job.failed)} nicht lesbar` : "";
+    return job.total ? `Fertig: ${photos(job.total)} geprüft, ${found}${failed}${scope}` : `Fertig: keine neuen Fotos${scope}`;
+  }
+  if (job.phase === "cancelled") return `Abgebrochen nach ${count(job.done)} von ${count(job.total)} Fotos${scope}`;
+  if (job.phase === "error") return `Prüfung fehlgeschlagen${scope}`;
+  return Number(checked) ? `${photos(Number(checked))} bisher geprüft` : "Noch nichts geprüft";
+}
+
+function showError(text) {
+  $("check-error").textContent = text || "";
+  $("check-error").hidden = !text;
+}
+
+function render(job) {
+  $("check-label").textContent = describe(job);
+  const progress = $("check-progress");
+  progress.hidden = !job.running;
+  if (job.total) Object.assign(progress, { max: job.total, value: job.done });
+  else progress.removeAttribute("value");
+  $("check-cancel").hidden = !job.running;
+  // Der Lauf dauert lange, erste Vorschläge lassen sich schon erledigen.
+  shownFound ??= job.found;
+  $("check-show").hidden = !job.running || job.found <= shownFound;
+  $("check-start").disabled = job.running;
+  showError(job.running ? "" : job.error);
+}
+
+async function poll() {
+  let job;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      job = await api("/api/rotation");
+      render(job);
+    } catch (error) {
+      job = { running: true }; // kurze Ausfälle übergehen
+      showError(error.message);
+    }
+  } while (job.running);
+  // Wer schon auswählt, soll seine Auswahl nicht verlieren.
+  if (job.phase !== "error" && !selected().length) window.location.reload();
+}
+
+$("check-start").addEventListener("click", async () => {
+  try {
+    render(await api("/api/rotation/check", { body: { folder } }));
+    poll();
+  } catch (error) {
+    showError(error.message);
+  }
+});
+$("check-show").addEventListener("click", () => window.location.reload());
+$("check-cancel").addEventListener("click", async () => {
+  $("check-cancel").disabled = true;
+  await api("/api/rotation/cancel", { method: "POST" }).catch((error) => showError(error.message));
+  $("check-cancel").disabled = false;
+});
+
+// ── Vorschläge ─────────────────────────────────────────────────────────────
+const cards = () => [...document.querySelectorAll(".turn-list li")];
+const box = (card) => card.querySelector(".file-check");
+const selected = () => cards().filter((card) => box(card).checked);
+
+function updateSelection() {
+  if (!$("turn")) return;
+  const n = selected().length;
+  $("turn").disabled = $("keep").disabled = !n;
+  $("turn").textContent = n ? `${photos(n)} drehen` : "Drehen";
+  $("selected-count").textContent = n ? "" : "Nichts ausgewählt";
+  $("select-all").checked = n > 0 && n === cards().length;
+  $("select-all").indeterminate = n > 0 && n < cards().length;
+}
+
+function showMessage(text, { error = false, undo = null } = {}) {
+  const message = $("message");
+  message.hidden = false;
+  message.classList.toggle("message-error", error);
+  message.replaceChildren(el("span", { textContent: text }));
+  const close = el("button", { type: "button", className: "toast-close", textContent: "Schließen" });
+  close.addEventListener("click", () => { message.hidden = true; });
+  message.append(close);
+  if (!undo) return;
+  const button = el("button", { type: "button", textContent: "Rückgängig machen" });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await undo(button);
+      window.location.reload();
+    } catch (failure) {
+      showMessage(failure.message, { error: true });
+    }
+  });
+  message.append(button);
+}
+
+function remove(done) {
+  done.forEach((card) => card.remove());
+  $("total").textContent = Number($("total").textContent) - done.length;
+  updateSelection();
+}
+
+function busy(on) {
+  [$("turn"), $("keep"), $("select-all"), ...cards().map(box)].forEach((node) => { node.disabled = on; });
+  if (!on) updateSelection();
+}
+
+// Ist die Seite abgearbeitet, bleibt die Meldung mit „Rückgängig machen“ stehen.
+function offerMore() {
+  if (cards().length) return;
+  const rest = Number($("total").textContent);
+  const link = el("a", { className: "button", href: window.location.href, textContent: rest ? "Weitere Vorschläge zeigen" : "Zur Übersicht" });
+  document.querySelector(".turn-list").replaceWith(el("p", {}, link));
+  $("turn-hint").textContent = rest ? `Diese Seite ist erledigt, noch ${count(rest)} offen.` : "Alle Vorschläge erledigt.";
+  document.querySelector(".turn-bar").hidden = true;
+}
+
+async function turn() {
+  const chosen = selected();
+  let batch = null;
+  let turned = 0;
+  const problems = [];
+  busy(true);
+  try {
+    for (let i = 0; i < chosen.length; i += TURN_PORTION) {
+      const portion = chosen.slice(i, i + TURN_PORTION);
+      const files = portion.map((card) => card.dataset.file);
+      const result = await api("/api/rotation/turn", { body: { files, folder, batch } });
+      batch = result.batch;
+      turned += result.changed;
+      problems.push(...result.skipped.map((s) => `${s.file.split("/").pop()}: ${s.reason}`));
+      if (result.error) problems.push(result.error);
+      remove(portion);
+      $("turn").textContent = `${turned} von ${chosen.length} gedreht …`;
+    }
+  } catch (error) {
+    problems.push(error.message);
+  }
+  busy(false);
+  const text = `${photos(turned)} gedreht.${problems.length ? ` ${problems.length} Problem(e), z. B. ${problems[0]}` : ""}`;
+  showMessage(text, {
+    error: problems.length > 0,
+    undo: batch && ((button) => undoBatch(batch, (n) => { button.textContent = `${n} zurückgesetzt …`; })),
+  });
+  offerMore();
+}
+
+async function keep() {
+  const chosen = selected();
+  const files = chosen.map((card) => card.dataset.file);
+  busy(true);
+  try {
+    await api("/api/rotation/keep", { body: { files } });
+    remove(chosen);
+    showMessage(`${photos(files.length)} als richtig gemerkt.`, {
+      undo: () => api("/api/rotation/keep", { body: { files, keep: false } }),
+    });
+  } catch (error) {
+    showMessage(error.message, { error: true });
+  }
+  busy(false);
+  offerMore();
+}
+
+if ($("turn")) {
+  document.querySelector(".turn-list").addEventListener("change", updateSelection);
+  $("select-all").addEventListener("change", (event) => {
+    cards().forEach((card) => { box(card).checked = event.target.checked; });
+    updateSelection();
+  });
+  $("turn").addEventListener("click", turn);
+  $("keep").addEventListener("click", keep);
+  updateSelection();
+}
+
+const job = JSON.parse($("check-bar").dataset.job);
+render(job);
+if (job.running) poll();

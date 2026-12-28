@@ -1,4 +1,4 @@
-// Gemeinsame Helfer für Editor und Verlauf.
+// Gemeinsame Helfer aller Seiten.
 async function api(url, options = {}) {
   if (options.body) {
     options = {
@@ -43,6 +43,14 @@ async function undoBatch(id, onProgress = () => {}) {
     text += ` ${skipped.length} übersprungen, z. B. ${skipped[0].name}: ${skipped[0].reason}.`;
   }
   return text;
+}
+
+const count = (n) => Number(n || 0).toLocaleString("de-DE");
+
+function duration(seconds) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} Min.`;
+  return `${Math.floor(minutes / 60)} Std. ${minutes % 60} Min.`;
 }
 
 function el(tag, props = {}, ...children) {

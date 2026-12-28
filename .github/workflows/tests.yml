@@ -39,7 +39,8 @@ jobs:
           for i in $(seq 1 20); do curl -fsS localhost:8000/health && break; sleep 1; done
           curl -fsS localhost:8000/health | grep '"exiftool":true'
           curl -fsS localhost:8000/history > /dev/null
-          docker run --rm -u root -e REQUIRE_EXIFTOOL=1 -v "$PWD:/src" -w /src exiftool-gui:test \
+          curl -fsS localhost:8000/rotation > /dev/null
+          docker run --rm -u root -e REQUIRE_EXIFTOOL=1 -e REQUIRE_MODEL=/app/models/orientation.onnx -v "$PWD:/src" -w /src exiftool-gui:test \
             sh -c "pip install -q -r requirements-dev.txt && exiftool -ver && python -m pytest -q -p no:cacheprovider"
       - if: failure()
         run: docker logs gui
