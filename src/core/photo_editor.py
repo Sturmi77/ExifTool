@@ -10,7 +10,7 @@ from src.core.change_log import ChangeLog
 from src.core.exiftool import ExifToolWrapper
 from src.core.filename_date import date_from_filename
 from src.core.paths import resolve_file, resolve_folder
-from src.core.utils import format_exif_date, parse_exif_date
+from src.core.utils import format_exif_date, parse_exif_date, position, taken_at
 from src.core.writable import is_writable_dir
 
 DATE_TAGS = ["DateTimeOriginal", "CreateDate", "ModifyDate"]
@@ -141,11 +141,8 @@ class PhotoEditor:
         if row is None:
             return PlanItem(path, None, None, None, None, ["Metadaten nicht lesbar"])
         dates = {tag: parse_exif_date(str(row.get(tag, ""))[:19]) for tag in DATE_TAGS}
-        old_date = dates["DateTimeOriginal"] or dates["CreateDate"]
-        try:
-            old_gps = (float(row["GPSLatitude"]), float(row["GPSLongitude"]))
-        except (KeyError, TypeError, ValueError):
-            old_gps = None
+        old_date = taken_at(row)
+        old_gps = position(row)
         item = PlanItem(path, old_date, None, old_gps, None)
 
         if change.date_mode == "shift":

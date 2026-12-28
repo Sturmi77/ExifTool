@@ -13,7 +13,7 @@ from src.core.filename_date import date_from_filename
 from src.core.gap_index import utc_now
 from src.core.immich import Immich, ImmichDenied, ImmichError
 from src.core.paths import resolve_folder, walk_photos
-from src.core.utils import IMAGE_EXTS, parse_exif_date
+from src.core.utils import IMAGE_EXTS, position, taken_at
 
 logger = logging.getLogger(__name__)
 
@@ -278,13 +278,8 @@ class PhotoImport:
             # Videos kann der Editor nicht ändern, daher zählen sie nicht als Lücke.
             if path.suffix.lower() not in VIDEO_EXTS:
                 values = meta.get(rel, {})
-                row["has_date"] = int(any(
-                    parse_exif_date(str(values.get(tag, ""))[:19])
-                    for tag in ("DateTimeOriginal", "CreateDate")
-                ))
-                row["has_gps"] = int(all(
-                    values.get(tag) not in (None, "") for tag in ("GPSLatitude", "GPSLongitude")
-                ))
+                row["has_date"] = int(taken_at(values) is not None)
+                row["has_gps"] = int(position(values) is not None)
             rows.append(row)
         self.store.save(rows)
 

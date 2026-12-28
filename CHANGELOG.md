@@ -46,6 +46,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei festgeha
 - ExifTool läuft über einen persistenten PyExifTool-Prozess (`-stay_open`, `-n`, beim Lesen `-fast2`) statt eines Subprocess pro Datei.
 
 ### Fixed
+- Leere Werte wie `0000:00:00 00:00:00` und die Position 0/0 gelten als fehlend. Der vorhandene Index wird beim Start berichtigt.
 - Ein abgebrochener Scan zeigt nur lesbare Ordner nicht mehr als beschreibbar an.
 - Reagiert ExifTool beim Lesen nicht oder stürzt es ab, bricht der Vorgang mit einer Meldung ab und ExifTool startet neu, statt die App zu blockieren.
 - „Datum stimmt bereits“ gilt nur noch, wenn alle geschriebenen Datumsfelder übereinstimmen.

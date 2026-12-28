@@ -216,6 +216,31 @@ def test_iter_files_yields_in_batches(tmp_path):
     index.close()
 
 
+def test_empty_values_from_an_older_version_become_gaps(tmp_path):
+    path = tmp_path / "gaps.sqlite"
+    index = GapIndex(path)
+    index.upsert_files([
+        _row("dir1/leer.jpg", has_gps=1, datetime_value="0000:00:00 00:00:00"),
+        _row("dir1/null.jpg", has_gps=1),
+        _row("dir1/gut.jpg", has_gps=1),
+    ])
+    index._conn.execute("UPDATE files SET lat=0, lon=0 WHERE relpath='dir1/null.jpg'")
+    index._conn.commit()
+    index.rebuild_folders({"dir1": False})
+    index.close()
+
+    index = GapIndex(path)
+    totals = index.totals()
+    assert (totals["missing_date"], totals["missing_gps"]) == (1, 1)
+    folder = {f["relpath"]: f for f in index.list_folders()}["dir1"]
+    assert (folder["missing_date_count"], folder["missing_gps_count"]) == (1, 1)
+    assert not folder["is_writable"]
+    # Nur das Foto mit leerem Datum muss neu gelesen werden.
+    stale = [rel for rel, known in index.known_fingerprints().items() if known[0] == -1]
+    assert stale == ["dir1/leer.jpg"]
+    index.close()
+
+
 def test_database_from_an_older_version_is_upgraded(tmp_path):
     path = tmp_path / "gaps.sqlite"
     old = sqlite3.connect(path)

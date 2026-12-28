@@ -16,6 +16,24 @@ def parse_exif_date(date_str: str) -> datetime | None:
         return None
 
 
+def taken_at(values: dict) -> datetime | None:
+    """Capture time; an empty one ("0000:00:00 00:00:00") counts as missing."""
+    for tag in ("DateTimeOriginal", "CreateDate"):
+        # Ohne Millisekunden und Zeitzone
+        if date := parse_exif_date(str(values.get(tag, ""))[:19]):
+            return date
+    return None
+
+
+def position(values: dict) -> tuple[float, float] | None:
+    """Latitude and longitude; 0/0 is what cameras write without a GPS fix."""
+    try:
+        gps = (float(values["GPSLatitude"]), float(values["GPSLongitude"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return gps if any(gps) else None
+
+
 def format_exif_date(dt: datetime) -> str:
     """Format a datetime object as EXIF date string."""
     return dt.strftime("%Y:%m:%d %H:%M:%S")

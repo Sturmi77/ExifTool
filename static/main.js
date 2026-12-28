@@ -79,7 +79,8 @@ function photoUrl(name, size) {
 
 function photoPosition() {
   const { GPSLatitude: lat, GPSLongitude: lon } = currentMeta;
-  return typeof lat === "number" && typeof lon === "number" ? [lat, lon] : null;
+  // 0/0 schreiben Kameras ohne GPS-Empfang.
+  return typeof lat === "number" && typeof lon === "number" && (lat || lon) ? [lat, lon] : null;
 }
 
 function renderMeta(meta) {
@@ -101,7 +102,7 @@ function clearMeta() {
 }
 
 function renderFacts(failure) {
-  const date = exifToInput(currentMeta.DateTimeOriginal || currentMeta.CreateDate);
+  const date = exifToInput(currentMeta.DateTimeOriginal) || exifToInput(currentMeta.CreateDate);
   const position = photoPosition();
   $("photo-facts").textContent = failure ? "Werte nicht lesbar"
     : `${date ? dateText(date) : "Kein Aufnahmedatum"} · ${position ? gpsText(position) : "kein Ort"}`;
