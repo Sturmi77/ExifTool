@@ -57,6 +57,36 @@ def test_waiting_photos_survive_a_restart(server, faces, immich, tmp_path):
     again.close()
 
 
+def test_crash_while_asking_asks_again(server, faces, immich, tmp_path, monkeypatch):
+    faces.submit([A])
+    run_job = immich.run_job
+
+    def crash(ids, name):
+        if name == "regenerate-thumbnail":
+            raise KeyboardInterrupt
+        run_job(ids, name)
+
+    monkeypatch.setattr(immich, "run_job", crash)
+    with pytest.raises(KeyboardInterrupt):
+        faces.step()
+    monkeypatch.setattr(immich, "run_job", run_job)
+    again = FaceRefresher(tmp_path / "faces.sqlite", immich)
+    again.step()
+    assert names(server)[-1] == "regenerate-thumbnail"
+    again.close()
+
+
+def test_every_asset_of_a_file_needs_its_new_preview(server, faces):
+    server.second = {"/mnt/photo/Fotos/b.jpg": "id-b2"}
+    faces.submit([B])
+    faces.step()
+    server.previews["id-b"] = "neu"
+    assert faces.step() and "refresh-faces" not in names(server)
+    server.previews["id-b2"] = "neu"
+    assert not faces.step()
+    assert server.jobs[-1] == ("refresh-faces", ["id-b", "id-b2"])
+
+
 def test_photo_turned_again_starts_over(server, faces):
     faces.submit([A])
     faces.step()
@@ -102,9 +132,11 @@ def test_unreachable_immich_loses_nothing(server, faces):
 def test_earlier_turns_can_be_reported(server, faces, immich, tmp_path, monkeypatch):
     log = ChangeLog(tmp_path / "changes.sqlite")
     for rel, tags in ((A, ["Orientation"]), (B, ["GPSLatitude"]), ("dir1/fremd.jpg", ["Orientation"])):
-        log.finish(log.begin("x", "", tags, {rel: {}}), {rel: {}})
+        log.finish(log.begin("x", "", tags, {rel: {}}), {rel: {"IFD0:Orientation": 6}})
+    # Schreiben fehlgeschlagen, Foto unverändert
+    log.finish(log.begin("x", "", ["Orientation"], {B: {}}), {B: {"IFD0:Orientation": 1}}, "Fehler")
     undone = log.begin("x", "", ["Orientation"], {B: {}})
-    log.finish(undone, {B: {}})
+    log.finish(undone, {B: {"IFD0:Orientation": 6}})
     log.mark_undone(log.get_batch(undone)["entries"][0]["id"])
     monkeypatch.setattr(main, "change_log", log)
     client = TestClient(main.app)

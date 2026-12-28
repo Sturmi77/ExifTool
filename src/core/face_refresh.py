@@ -1,6 +1,7 @@
 """Lets Immich look for faces again in photos that were turned."""
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import threading
@@ -42,7 +43,7 @@ class FaceRefresher:
                 added_at TEXT NOT NULL,
                 rev INTEGER NOT NULL,
                 state TEXT NOT NULL DEFAULT '',
-                thumbhash TEXT,
+                previews TEXT,
                 since REAL
             )
             """
@@ -64,7 +65,7 @@ class FaceRefresher:
                 """
                 INSERT INTO photos (relpath, added_at, rev) VALUES (?, ?, ?)
                 ON CONFLICT(relpath) DO UPDATE SET added_at=excluded.added_at, rev=excluded.rev,
-                    state='', thumbhash=NULL, since=NULL
+                    state='', previews=NULL, since=NULL
                 """,
                 rows,
             )
@@ -99,11 +100,11 @@ class FaceRefresher:
                 "SELECT * FROM photos WHERE state=? ORDER BY rev, relpath LIMIT ?", (state, limit)
             ).fetchall()
 
-    def _set(self, rows: list[sqlite3.Row], state: str, hashes: dict[str, str | None] | None = None) -> None:
+    def _set(self, rows: list[sqlite3.Row], state: str, previews: dict[str, str] | None = None) -> None:
         with self._lock, self._conn:
             self._conn.executemany(
-                "UPDATE photos SET state=?, thumbhash=?, since=? WHERE relpath=? AND rev=?",
-                [(state, (hashes or {}).get(row["relpath"]), time.time(), row["relpath"], row["rev"])
+                "UPDATE photos SET state=?, previews=?, since=? WHERE relpath=? AND rev=?",
+                [(state, (previews or {}).get(row["relpath"]), time.time(), row["relpath"], row["rev"])
                  for row in rows],
             )
 
@@ -121,6 +122,15 @@ class FaceRefresher:
         found = self.immich.find([path for path in paths.values() if path])
         return {rel: found[path] for rel, path in paths.items() if path in found}
 
+    @staticmethod
+    def _previews(assets: list[dict]) -> dict[str, str | None]:
+        return {asset["id"]: asset.get("thumbhash") for asset in assets}
+
+    def _is_renewed(self, row: sqlite3.Row, assets: list[dict]) -> bool:
+        """Every asset of the file has another preview than before."""
+        before = json.loads(row["previews"])
+        return all(before.get(id_) != now for id_, now in self._previews(assets).items())
+
     def _request_previews(self) -> None:
         with self._lock:
             busy = self._conn.execute("SELECT COUNT(*) FROM photos WHERE state='preview'").fetchone()[0]
@@ -131,17 +141,13 @@ class FaceRefresher:
         self._set([row for row in rows if row["relpath"] not in assets], "missing")
         ids = [asset["id"] for found in assets.values() for asset in found]
         if ids:
-            # Erst merken, wie die alte Vorschau aussah, dann eine neue verlangen.
+            self.immich.run_job(ids, "refresh-metadata")
+            self.immich.run_job(ids, "regenerate-thumbnail")
+            # Erst jetzt weiterrücken: Nach einem Abbruch wird lieber doppelt angefragt.
             self._set(
                 [row for row in rows if row["relpath"] in assets], "preview",
-                {rel: found[0].get("thumbhash") for rel, found in assets.items()},
+                {rel: json.dumps(self._previews(found)) for rel, found in assets.items()},
             )
-            try:
-                self.immich.run_job(ids, "refresh-metadata")
-                self.immich.run_job(ids, "regenerate-thumbnail")
-            except Exception:
-                self._set([row for row in rows if row["relpath"] in assets], "")
-                raise
             self._progress = time.time()
 
     def _check_previews(self) -> None:
@@ -152,7 +158,7 @@ class FaceRefresher:
         self._set([row for row in rows if row["relpath"] not in assets], "missing")
         ready = [
             row for row in rows
-            if row["relpath"] in assets and assets[row["relpath"]][0].get("thumbhash") != row["thumbhash"]
+            if row["relpath"] in assets and self._is_renewed(row, assets[row["relpath"]])
         ]
         if ready:
             self._progress = time.time()
