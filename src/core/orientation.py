@@ -286,6 +286,7 @@ class OrientationCheck:
         paths = {
             path.relative_to(base).as_posix(): path
             for path in sorted(walk_photos(base / folder, ROTATABLE, base)[0])
+            if not path.is_symlink()  # sonst käme dasselbe Foto zweimal
         }
         known = self.store.fingerprints()
         writable: dict[Path, bool] = {}
@@ -302,9 +303,13 @@ class OrientationCheck:
             # Was sich nicht drehen lässt, braucht keinen Vorschlag.
             if writable[path.parent] and known.get(rel) != fingerprint(stat):
                 todo.append((rel, path))
-        if paths:  # leer ist auch ein fehlender Mount
-            below = f"{folder}/" if folder else ""
-            self.store.forget(r for r in known if r.startswith(below) and r not in paths)
+        # Ein Foto-Verzeichnis ganz ohne Fotos kann auch ein fehlender Mount sein.
+        roots = {rel.partition("/")[0] for rel in paths}
+        below = f"{folder}/" if folder else ""
+        self.store.forget(
+            r for r in known
+            if r.startswith(below) and r not in paths and r.partition("/")[0] in roots
+        )
         if not todo:
             return
 

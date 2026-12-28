@@ -91,6 +91,28 @@ def test_missing_mount_does_not_erase_decisions(setup, monkeypatch):
     assert len(open_files(check)) == 3
 
 
+def test_one_missing_mount_keeps_its_decisions(setup):
+    _, check, _, base = setup
+    run(check)
+    check.store.set_state(["dir2/3.jpg"], "kept")
+    (base / "dir2").rename(base.parent / "weg")
+    (base / FOLDER / "2.jpg").unlink()
+    run(check)
+    assert check.store.get("dir2/3.jpg")["state"] == "kept"
+    assert check.store.get(f"{FOLDER}/2.jpg") is None
+
+
+def test_links_to_photos_are_not_suggested_twice(setup):
+    _, check, _, base = setup
+    try:
+        (base / FOLDER / "2 link.jpg").symlink_to(base / FOLDER / "2.jpg")
+    except OSError:
+        pytest.skip("Symlinks sind hier nicht erlaubt")
+    run(check)
+    assert f"{FOLDER}/2.jpg" in open_files(check)
+    assert f"{FOLDER}/2 link.jpg" not in check.store.fingerprints()
+
+
 def test_daily_run_covers_the_folders_checked_before(setup):
     _, check, detector, base = setup
     assert not check.start_again()
